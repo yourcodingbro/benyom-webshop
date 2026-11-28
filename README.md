@@ -95,7 +95,7 @@ Details: [docs/email.md](docs/email.md).
 
 ## Scheduler
 
-`GET /cron/process` processes due email jobs, proposal reminders and expiry. The only scheduler is the GitHub Actions workflow `.github/workflows/process-cron.yml` (every 5 minutes plus manual runs), which sends `Authorization: Bearer <CRON_SECRET>` to `APP_URL` (a repository variable); the repository secret `CRON_SECRET` must equal the production environment variable. Scheduled runs come from the default branch and may be delayed; deadlines are evaluated from persisted timestamps whenever a run happens. Setup, manual runs and results: [docs/deployment.md](docs/deployment.md#scheduler-github-actions). The endpoint is idempotent; in development use *Ütemező futtatása* on `/fejlesztes`. See [docs/ordering-and-price-changes.md](docs/ordering-and-price-changes.md#scheduler).
+`GET /cron/process` processes due email jobs, proposal reminders and expiry. The only scheduler is the GitHub Actions workflow `.github/workflows/process-cron.yml` (every 5 minutes plus manual runs), which sends `Authorization: Bearer <CRON_SECRET>` to `APP_URL` (a repository variable); the repository secret `CRON_SECRET` must equal the production environment variable. The workflow runs only on `main` (scheduled runs use the default branch, `main`; manual runs from other branches are skipped) and may be delayed; deadlines are evaluated from persisted timestamps whenever a run happens. Setup, manual runs and results: [docs/deployment.md](docs/deployment.md#scheduler-github-actions). The endpoint is idempotent; in development use *Ütemező futtatása* on `/fejlesztes`. See [docs/ordering-and-price-changes.md](docs/ordering-and-price-changes.md#scheduler).
 
 ## Information pages
 

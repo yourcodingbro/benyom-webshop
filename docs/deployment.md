@@ -115,9 +115,9 @@ When the secret is rotated, update both places; until both match, runs fail with
 - The workflow token has no permissions (`permissions: {}`). The concurrency group `process-cron` never starts a second run while one is active and never cancels an active run.
 - Server-side protection does not depend on the workflow: the endpoint checks the secret, every step is idempotent, and emails and proposals are claimed with row locks, so overlapping calls are harmless.
 
-**Timing**: GitHub runs scheduled workflows only from the default branch (the file must be merged there) and may delay or skip them under load, so five minutes is a target, not an exact execution guarantee. Order and proposal deadlines are evaluated against persisted timestamps whenever processing runs, so a late run changes only when due work is noticed, never the outcome (see [ordering-and-price-changes.md](ordering-and-price-changes.md#scheduler)). GitHub also disables schedules in repositories without activity for 60 days; re-enable the workflow on the *Actions* tab.
+**Timing**: the job runs only on `main` (`if: github.ref == 'refs/heads/main'`). GitHub runs scheduled workflows from the default branch, `main`, so the file must be merged there; a manual run started from any other branch is skipped without calling the endpoint. GitHub and may delay or skip them under load, so five minutes is a target, not an exact execution guarantee. Order and proposal deadlines are evaluated against persisted timestamps whenever processing runs, so a late run changes only when due work is noticed, never the outcome (see [ordering-and-price-changes.md](ordering-and-price-changes.md#scheduler)). GitHub also disables schedules in repositories without activity for 60 days; re-enable the workflow on the *Actions* tab.
 
-**Manual run and results**: *Actions → Process cron → Run workflow* (on the default branch). Every run is listed on the same page; open a run and its *Call /cron/process* step to see the JSON report (`emails`, `proposals`, `media`) or the error. With the GitHub CLI: `gh workflow run process-cron.yml`, then `gh run list --workflow process-cron.yml` and `gh run view <run-id> --log`.
+**Manual run and results**: *Actions → Process cron → Run workflow* with branch `main`. Every run is listed on the same page; open a run and its *Call /cron/process* step to see the JSON report (`emails`, `proposals`, `media`) or the error. With the GitHub CLI: `gh workflow run process-cron.yml --ref main`, then `gh run list --workflow process-cron.yml` and `gh run view <run-id> --log`.
 
 ## Verification status
 
@@ -144,5 +144,5 @@ Done locally (development and test databases on a local PostgreSQL 18 instance, 
 - [ ] Initial catalog import with `confirm-production` (demo orders are skipped automatically), or manual catalog entry
 - [ ] First admin user; `ALLOW_INDEXING=true` only when going live
 - [ ] Resend domain verified; `EMAIL_MODE=resend`; webhook configured
-- [ ] GitHub Actions: `APP_URL` variable and `CRON_SECRET` secret set, workflow on the default branch, one manual run succeeded
+- [ ] GitHub Actions: `APP_URL` variable and `CRON_SECRET` secret set, workflow merged to `main`, one manual run succeeded
 - [ ] Legal texts, delivery fees and store settings reviewed in the admin
