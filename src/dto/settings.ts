@@ -1,5 +1,7 @@
 import 'server-only'
 
+import type { PayloadRequest } from 'payload'
+
 import { payloadClient } from '@/dto/payload'
 import { AppError } from '@/lib/errors'
 import type { BrandingAsset, PaymentSetting, StoreSetting } from '@/payload-types'
@@ -63,9 +65,10 @@ export async function getSiteChrome(): Promise<SiteChrome> {
 }
 
 /** Email beállítások: sender and store recipient. Server-only: never pass these to a page or a client component. */
-export async function getEmailSettings(): Promise<EmailSettings> {
-  const payload = await payloadClient()
-  const doc = await payload.findGlobal({ slug: 'email-settings', depth: 0, overrideAccess: true })
+/** Pass `req` inside a transaction, so the read uses its connection instead of a second pooled one. */
+export async function getEmailSettings(req?: PayloadRequest): Promise<EmailSettings> {
+  const payload = req?.payload ?? (await payloadClient())
+  const doc = await payload.findGlobal({ slug: 'email-settings', depth: 0, overrideAccess: true, req })
   return { contactEmail: doc.storeContactEmail?.trim() || null, emailFrom: doc.emailFrom?.trim() || null }
 }
 

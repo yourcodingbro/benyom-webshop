@@ -72,6 +72,9 @@ export interface Config {
     brands: Brand;
     categories: Category;
     products: Product;
+    'inventory-items': InventoryItem;
+    'inventory-movements': InventoryMovement;
+    'inventory-reservations': InventoryReservation;
     orders: Order;
     'order-events': OrderEvent;
     'price-change-proposals': PriceChangeProposal;
@@ -90,8 +93,12 @@ export interface Config {
     'payload-migrations': PayloadMigration;
   };
   collectionsJoins: {
+    'inventory-items': {
+      movements: 'inventory-movements';
+    };
     orders: {
       history: 'order-events';
+      stockReservations: 'inventory-reservations';
       proposals: 'price-change-proposals';
       emails: 'email-messages';
     };
@@ -102,6 +109,9 @@ export interface Config {
     brands: BrandsSelect<false> | BrandsSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
     products: ProductsSelect<false> | ProductsSelect<true>;
+    'inventory-items': InventoryItemsSelect<false> | InventoryItemsSelect<true>;
+    'inventory-movements': InventoryMovementsSelect<false> | InventoryMovementsSelect<true>;
+    'inventory-reservations': InventoryReservationsSelect<false> | InventoryReservationsSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'order-events': OrderEventsSelect<false> | OrderEventsSelect<true>;
     'price-change-proposals': PriceChangeProposalsSelect<false> | PriceChangeProposalsSelect<true>;
@@ -226,8 +236,6 @@ export interface BrandingAsset {
    * Logónál ez a képernyőolvasók szövege (pl. az áruház neve).
    */
   alt: string;
-  prefix?: string | null;
-  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -324,7 +332,7 @@ export interface Product {
   description?: string | null;
   featured?: boolean | null;
   /**
-   * Felülírja a változatok rendelhetőségét, ha nem „Előrendelhető”. Készletet nem kezelünk.
+   * Felülírja a változatok rendelhetőségét, ha nem „Előrendelhető”. A raktárkészlet változatonként kapcsolható be (Változatok → Készlet).
    */
   orderability: 'preorderable' | 'temporarily_unavailable' | 'discontinued';
   procurementEstimate?: {
@@ -362,11 +370,23 @@ export interface Product {
      * Bruttó ár egész forintban (HUF).
      */
     price: number;
+    /**
+     * Azt szabja meg, rendelhető-e a változat. A „Raktáron” jelzés nem itt választható: a szabad készletből (fizikai − foglalt) számolódik, és csak rendelhető változatnál jelenik meg.
+     */
     orderability: 'preorderable' | 'temporarily_unavailable' | 'discontinued';
     procurementEstimate?: {
       minDays?: number | null;
       maxDays?: number | null;
     };
+    /**
+     * Bekapcsolva a változat készlete számít: amíg van szabad készlet (fizikai − foglalt), a változat „Raktáron” jelzést kap, és ezek a darabok nyitvatartási időben azonnal, személyesen átvehetők. Kikapcsolva a megszokott előrendeléses mód marad.
+     */
+    trackInventory?: boolean | null;
+    /**
+     * Az előrendelés engedélye független a készlettől: bekapcsolva a szabad készleten felüli mennyiség (és elfogyás után minden darab) előrendelhető; kikapcsolva legfeljebb a szabad készlet rendelhető. A „Rendelhetőség” mindig erősebb.
+     */
+    allowPreorderBeyondStock?: boolean | null;
+    initialStock?: number | null;
     images?: (number | Media)[] | null;
     id?: string | null;
   }[];
@@ -380,6 +400,67 @@ export interface Product {
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * Változatonkénti készlet: fizikai, rendelésekhez foglalt és szabad (elérhető) mennyiség. Szűrhető pl. „Elérhető = 0” vagy „Követett” szerint. Beérkeztetés és korrekció a tételen vagy a termék változatánál, kötelező indoklással.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory-items".
+ */
+export interface InventoryItem {
+  id: number;
+  sku: string;
+  product?: (string | null) | Product;
+  productName?: string | null;
+  /**
+   * A változatnál be van-e kapcsolva a készletkövetés.
+   */
+  tracked?: boolean | null;
+  /**
+   * Az üzletben ténylegesen meglévő darabok.
+   */
+  physical: number;
+  /**
+   * Leadott, még nem teljesített rendelésekhez félretéve.
+   */
+  reserved: number;
+  /**
+   * Fizikai − foglalt: ennyi rendelhető azonnali átvételre.
+   */
+  available: number;
+  movements?: {
+    docs?: (number | InventoryMovement)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Csak olvasható, nem törölhető napló: minden beérkeztetés, korrekció, import, foglalás, feloldás és kiadás.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory-movements".
+ */
+export interface InventoryMovement {
+  id: number;
+  idempotencyKey: string;
+  item?: (number | null) | InventoryItem;
+  sku: string;
+  action: 'receive' | 'correction' | 'import' | 'reserve' | 'release' | 'fulfil';
+  physicalDelta: number;
+  reservedDelta: number;
+  physicalAfter: number;
+  reservedAfter: number;
+  order?: (number | null) | Order;
+  orderReference?: string | null;
+  reason?: string | null;
+  actorType: 'admin' | 'customer' | 'system';
+  actorUser?: (number | null) | User;
+  actorLabel: string;
+  at: string;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * Keresés azonosító, név, e-mail vagy telefon alapján; szűrés állapotra, dátumra, demó jelölésre.
@@ -561,6 +642,14 @@ export interface Order {
     hasNextPage?: boolean;
     totalDocs?: number;
   };
+  /**
+   * A raktárról lefoglalt darabok tételenként. Ami itt nem szerepel, az előrendelés (beszerzendő). Törléskor feloldódnak, teljesítéskor kikerülnek a fizikai készletből.
+   */
+  stockReservations?: {
+    docs?: (number | InventoryReservation)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   proposals?: {
     docs?: (string | PriceChangeProposal)[];
     hasNextPage?: boolean;
@@ -587,6 +676,9 @@ export interface OrderEvent {
     | 'receipt_recorded'
     | 'sale_recorded'
     | 'submitted'
+    | 'stock_reserved'
+    | 'stock_released'
+    | 'stock_fulfilled'
     | 'imported'
     | 'status_changed'
     | 'payment_changed'
@@ -843,6 +935,24 @@ export interface ContactMessage {
   createdAt: string;
 }
 /**
+ * Csak olvasható. Rendeléskor a raktárról lefoglalt darabok; törléskor feloldódnak, teljesítéskor kikerülnek a fizikai készletből.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory-reservations".
+ */
+export interface InventoryReservation {
+  id: number;
+  order: number | Order;
+  orderReference: string;
+  lineId: string;
+  sku: string;
+  quantity: number;
+  status: 'active' | 'released' | 'fulfilled';
+  settledAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "email-events".
  */
@@ -1008,6 +1118,18 @@ export interface PayloadLockedDocument {
         value: string | Product;
       } | null)
     | ({
+        relationTo: 'inventory-items';
+        value: number | InventoryItem;
+      } | null)
+    | ({
+        relationTo: 'inventory-movements';
+        value: number | InventoryMovement;
+      } | null)
+    | ({
+        relationTo: 'inventory-reservations';
+        value: number | InventoryReservation;
+      } | null)
+    | ({
         relationTo: 'orders';
         value: number | Order;
       } | null)
@@ -1153,8 +1275,6 @@ export interface MediaSelect<T extends boolean = true> {
  */
 export interface BrandingAssetsSelect<T extends boolean = true> {
   alt?: T;
-  prefix?: T;
-  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -1262,6 +1382,9 @@ export interface ProductsSelect<T extends boolean = true> {
               minDays?: T;
               maxDays?: T;
             };
+        trackInventory?: T;
+        allowPreorderBeyondStock?: T;
+        initialStock?: T;
         images?: T;
         id?: T;
       };
@@ -1274,6 +1397,60 @@ export interface ProductsSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory-items_select".
+ */
+export interface InventoryItemsSelect<T extends boolean = true> {
+  sku?: T;
+  product?: T;
+  productName?: T;
+  tracked?: T;
+  physical?: T;
+  reserved?: T;
+  available?: T;
+  movements?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory-movements_select".
+ */
+export interface InventoryMovementsSelect<T extends boolean = true> {
+  idempotencyKey?: T;
+  item?: T;
+  sku?: T;
+  action?: T;
+  physicalDelta?: T;
+  reservedDelta?: T;
+  physicalAfter?: T;
+  reservedAfter?: T;
+  order?: T;
+  orderReference?: T;
+  reason?: T;
+  actorType?: T;
+  actorUser?: T;
+  actorLabel?: T;
+  at?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory-reservations_select".
+ */
+export interface InventoryReservationsSelect<T extends boolean = true> {
+  order?: T;
+  orderReference?: T;
+  lineId?: T;
+  sku?: T;
+  quantity?: T;
+  status?: T;
+  settledAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1384,6 +1561,7 @@ export interface OrdersSelect<T extends boolean = true> {
         acceptedAt?: T;
       };
   history?: T;
+  stockReservations?: T;
   proposals?: T;
   emails?: T;
   updatedAt?: T;

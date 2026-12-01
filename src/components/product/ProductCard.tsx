@@ -6,8 +6,8 @@ import type React from 'react'
 import { useState } from 'react'
 
 import { QuantitySelector } from '@/components/cart/QuantitySelector'
-import { OrderabilityBadge } from '@/components/product/OrderabilityBadge'
 import { ProductPicture } from '@/components/product/ProductPicture'
+import { AvailabilityBadges, stockSplitText } from '@/components/product/StockAvailability'
 import { VariantOptions } from '@/components/product/VariantOptions'
 import { Button } from '@/components/shadcn/button'
 import { VARIANT_DIMENSION_LABELS } from '@/config/labels'
@@ -15,9 +15,10 @@ import { useCart } from '@/hooks/useCart'
 import { useVariantSelection } from '@/hooks/useVariantSelection'
 import { describeAttributes, effectiveOrderability } from '@/lib/catalog'
 import { formatHuf } from '@/lib/format'
+import { maxOrderQuantity } from '@/lib/inventory'
 import { CARD_ROWS, DIMENSION_ROWS, PRODUCT_CARD_CELL } from '@/components/product/product-card-layout'
 import type { VariantDimension } from '@/lib/variant-selection'
-import type { Orderability, Product } from '@/types/catalog'
+import type { Orderability, Product, ProductVariant } from '@/types/catalog'
 import { Skeleton } from '@/components/shadcn/skeleton'
 
 type ProductCardProps = {
@@ -32,7 +33,7 @@ const row = (name: keyof typeof CARD_ROWS): React.CSSProperties => ({ gridRow: C
 
 function overallOrderability(product: Product): Orderability {
   if (product.orderability !== 'preorderable') return product.orderability
-  return product.variants.some((variant) => variant.orderability === 'preorderable') ? 'preorderable' : 'temporarily_unavailable'
+  return product.variants.some((variant: ProductVariant) => effectiveOrderability(product, variant) === 'preorderable') ? 'preorderable' : 'temporarily_unavailable'
 }
 
 /**
@@ -51,10 +52,14 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
   const selected = variants.selectedVariant
   const orderability = selected ? effectiveOrderability(product, selected) : overallOrderability(product)
   const price = selected ? { min: selected.price, max: selected.price } : variants.price
+  const maxQuantity = selected ? maxOrderQuantity(selected, cart.limits.maxLineQuantity) : cart.limits.maxLineQuantity
+  const split = selected ? stockSplitText(selected, quantity) : null
 
   const choose = (dimension: VariantDimension, value: string | number): void => {
-    variants.choose(dimension, value)
+    const next = variants.choose(dimension, value)
     setFeedback(null)
+    // A variant that may not be preordered caps the quantity at its free stock.
+    if (next) setQuantity((current: number | null) => (current === null ? current : Math.max(Math.min(current, maxOrderQuantity(next, cart.limits.maxLineQuantity)), 1)))
   }
 
   const addToCart = async (): Promise<void> => {
@@ -106,7 +111,7 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
               {price.min !== price.max ? <span className="text-sm font-normal text-muted-foreground">-tól</span> : null}
             </p>
           ) : null}
-          <OrderabilityBadge orderability={orderability} />
+          <AvailabilityBadges product={product} selected={selected} />
         </div>
 
         {/* z-10 lifts the controls above the stretched link overlay. Each variant dimension has its own card row. */}
@@ -119,7 +124,7 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
                 setQuantity(value)
                 setFeedback(null)
               }}
-              max={cart.limits.maxLineQuantity}
+              max={Math.max(maxQuantity, 1)}
               label={`${product.name} mennyisége`}
               disabled={orderability !== 'preorderable'}
               compact
@@ -146,6 +151,8 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
                 {feedback.kind === 'success' ? <CheckIcon className="size-3.5" aria-hidden="true" /> : null}
                 {feedback.text}
               </span>
+            ) : split ? (
+              <span className="text-muted-foreground">{split}</span>
             ) : null}
           </p>
     </article>

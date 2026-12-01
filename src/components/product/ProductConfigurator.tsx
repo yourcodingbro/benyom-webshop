@@ -7,14 +7,15 @@ import type React from 'react'
 import { useId, useState } from 'react'
 
 import { QuantitySelector } from '@/components/cart/QuantitySelector'
-import { OrderabilityBadge } from '@/components/product/OrderabilityBadge'
 import { ProductPicture } from '@/components/product/ProductPicture'
+import { AvailabilityBadges, stockSplitText } from '@/components/product/StockAvailability'
 import { VariantOptions } from '@/components/product/VariantOptions'
 import { Button } from '@/components/shadcn/button'
 import { useCart } from '@/hooks/useCart'
 import { useVariantSelection } from '@/hooks/useVariantSelection'
 import { describeAttributes, effectiveOrderability } from '@/lib/catalog'
 import { formatHuf } from '@/lib/format'
+import { IN_STOCK_NOTE, isInStock, maxOrderQuantity, splitByStock } from '@/lib/inventory'
 import type { VariantDimension } from '@/lib/variant-selection'
 import type { Product } from '@/types/catalog'
 import { Skeleton } from '@/components/shadcn/skeleton'
@@ -41,10 +42,16 @@ export function ProductConfigurator(props: ProductConfiguratorProps): React.JSX.
   const orderability = effectiveOrderability(product, selected)
   const image = variants.image
   const estimate = selected.procurementEstimate ?? product.procurementEstimate
+  const inStock = orderability === 'preorderable' && isInStock(selected)
+  const maxQuantity = maxOrderQuantity(selected, cart.limits.maxLineQuantity)
+  // Procurement applies to the preorder part only; a fully in-stock quantity needs none.
+  const preorderUnits = splitByStock(selected, quantity ?? 1).preorder
+  const split = stockSplitText(selected, quantity)
 
   const choose = (dimension: VariantDimension, value: string | number): void => {
     const next = variants.choose(dimension, value)
     setMessage(null)
+    if (next) setQuantity((current: number | null) => (current === null ? current : Math.max(Math.min(current, maxOrderQuantity(next, cart.limits.maxLineQuantity)), 1)))
     if (next) router.replace(`${pathname}?valtozat=${encodeURIComponent(next.sku)}`, { scroll: false })
   }
 
@@ -73,17 +80,22 @@ export function ProductConfigurator(props: ProductConfiguratorProps): React.JSX.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p className="text-3xl font-bold text-ink">{formatHuf(selected.price)}</p>
-          <OrderabilityBadge orderability={orderability} />
+          <AvailabilityBadges product={product} selected={selected} />
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">Bruttó ár. Előrendelés – fizetés személyes átvételkor vagy kiszállításkor.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Bruttó ár. {inStock ? '' : 'Előrendelés – '}fizetés személyes átvételkor vagy kiszállításkor.</p>
+        {inStock ? (
+          <p className="mt-2 text-sm">
+            <strong>Raktáron: {selected.inventory.available} db.</strong> {IN_STOCK_NOTE}
+          </p>
+        ) : null}
 
         <div className="mt-6">
           <VariantOptions product={product} selection={variants} onChoose={choose} />
         </div>
 
-        {estimate && orderability === 'preorderable' ? (
+        {estimate && orderability === 'preorderable' && preorderUnits > 0 ? (
           <p className="mt-5 text-sm">
-            Várható beszerzési idő: <strong>{estimate.minDays}–{estimate.maxDays} munkanap</strong> (becslés, nem garantált).
+            Várható beszerzési idő{inStock ? ' az előrendelt darabokra' : ''}: <strong>{estimate.minDays}–{estimate.maxDays} munkanap</strong> (becslés, nem garantált).
           </p>
         ) : null}
 
@@ -92,13 +104,19 @@ export function ProductConfigurator(props: ProductConfiguratorProps): React.JSX.
             <p id={quantityLabelId} className="mb-1 text-sm font-semibold">
               Mennyiség
             </p>
-            <QuantitySelector value={quantity} onChange={setQuantity} max={cart.limits.maxLineQuantity} label="Mennyiség" disabled={orderability !== 'preorderable'} />
+            <QuantitySelector value={quantity} onChange={setQuantity} max={Math.max(maxQuantity, 1)} label="Mennyiség" disabled={orderability !== 'preorderable'} />
           </div>
           <Button size="lg" className="min-w-52" loading={adding} disabled={orderability !== 'preorderable' || !cart.hydrated} onClick={() => void addToCart()}>
             <ShoppingCartIcon aria-hidden="true" />
-            {orderability !== 'preorderable' ? 'Nem rendelhető' : adding ? 'Hozzáadás…' : 'Kosárba – előrendelés'}
+            {orderability !== 'preorderable' ? 'Nem rendelhető' : adding ? 'Hozzáadás…' : preorderUnits > 0 ? 'Kosárba – előrendelés' : 'Kosárba'}
           </Button>
         </div>
+        {split ? (
+          <p className="mt-2 text-sm" aria-live="polite">
+            {split}
+            {maxQuantity < cart.limits.maxLineQuantity ? ` Ebből a változatból legfeljebb ${maxQuantity} db rendelhető.` : ''}
+          </p>
+        ) : null}
         <p className={message?.kind === 'error' ? 'mt-2 text-sm text-destructive' : 'mt-2 inline-flex items-center gap-1 text-sm text-emerald-800'} role={message?.kind === 'error' ? 'alert' : 'status'}>
           {message?.kind === 'success' ? <CheckIcon className="size-4" aria-hidden="true" /> : null}
           {message?.text}

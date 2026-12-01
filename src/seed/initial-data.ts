@@ -209,6 +209,7 @@ function buildProduct(seed: ProductSeed): Product {
           : "preorderable",
         procurementEstimate: null,
         imageIds: [image.id],
+        inventory: { tracked: false, allowPreorder: true, available: 0 },
       });
     });
   });

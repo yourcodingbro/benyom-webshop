@@ -2,9 +2,14 @@ import { describeColor } from '@/lib/hex'
 import type { Orderability, Product, ProductImage, ProductVariant, VariantAttributes } from '@/types/catalog'
 import type { HufAmount } from '@/types/common'
 
-/** Product-level unavailability overrides the variant. */
+/**
+ * Product-level unavailability overrides the variant. A tracked variant that may not be preordered is
+ * orderable only while it has free stock; zero stock never disables preordering on its own.
+ */
 export function effectiveOrderability(product: Product, variant: ProductVariant): Orderability {
   if (product.orderability !== 'preorderable') return product.orderability
+  const { tracked, allowPreorder, available } = variant.inventory
+  if (variant.orderability === 'preorderable' && tracked && !allowPreorder && available <= 0) return 'temporarily_unavailable'
   return variant.orderability
 }
 

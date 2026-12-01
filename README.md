@@ -2,7 +2,7 @@
 
 A Hungarian preorder webshop built with Next.js (App Router), TypeScript, Payload CMS 3 on Supabase PostgreSQL, Supabase Storage, Resend, Tailwind CSS, shadcn/ui and framer-motion.
 
-Customers pick products and variants, fill a cart and submit a **preorder**. Payment happens in person on collection or delivery. There is no online payment, no automatic invoicing and no stock tracking. Operations (orders, audit history, price-change proposals, products, CSV import, email history and notification switches) live in Payload's native admin at `/admin`.
+Customers pick products and variants, fill a cart and submit a **preorder**. Payment happens in person on collection or delivery. There is no online payment and no automatic invoicing. Stock can be tracked per variant: in-stock units ("Raktáron") are reserved at checkout and can be collected in person at once; everything else stays a preorder ([docs/inventory.md](docs/inventory.md)). Operations (orders, audit history, price-change proposals, products, CSV import, email history and notification switches) live in Payload's native admin at `/admin`.
 
 All data is persistent: the app reads and writes only through Payload's Local API (`src/dto/`) on PostgreSQL. **A database is required, locally too.** There is no sample mode and no in-memory fallback; a failing database operation is an error, never a silent substitute.
 
@@ -121,6 +121,7 @@ General settings pages live at `/info/<slug>`, the FAQ at `/gyik` (questions in 
 - [Admin operations](docs/admin-operations.md) – orders, audit, proposals, products, CSV, notifications, email history
 - [Content and business settings](docs/content-settings.md) – Áruház, Főoldal, Email beállítások and the GYIK tab, limits, SEO policy
 - [Catalog and variants](docs/catalog-and-variants.md)
+- [Inventory](docs/inventory.md) – stock per variant, reservations, admin stock actions
 - [Ordering and price changes](docs/ordering-and-price-changes.md) – snapshots, proposals, deadlines, scheduler
 - [Email](docs/email.md) – Resend, logging mode, jobs, retries, webhooks, history
 - [CSV import](docs/csv-import.md)

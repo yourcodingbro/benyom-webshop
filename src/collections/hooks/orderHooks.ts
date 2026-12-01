@@ -3,6 +3,7 @@ import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHo
 import { isAdminRequest } from '@/collections/utils/access'
 import { lockRow } from '@/collections/utils/db'
 import { enqueueEmailJob } from '@/collections/utils/emailJobs'
+import { settleOrderReservations } from '@/collections/utils/inventory'
 import { FULFILLMENT_LABELS, isFulfillmentStatus, PAYMENT_LABELS } from '@/config/labels'
 import { FULFILLMENT_TRANSITIONS } from '@/config/order-rules'
 import { clock } from '@/lib/clock'
@@ -217,6 +218,23 @@ async function recordSale(req: PayloadRequest, order: OrderDoc): Promise<AuditEv
   return [{ type: 'sale_recorded', actor: { type: 'system', label: 'eladási statisztika' }, message: `Eladás rögzítve (${units} db) a heti népszerűséghez.`, newValue: { units, soldAt } }]
 }
 
+/**
+ * Stock follows the order on every write path: cancellation releases the active reservations, completion
+ * (received, paid, completed) removes the reserved units from physical stock. Each happens exactly once:
+ * neither status can be left, and only still-active reservations are settled. Payment alone moves nothing.
+ */
+async function settleStock(req: PayloadRequest, order: OrderDoc, actor: AuditActor): Promise<AuditEventInput[]> {
+  const outcome = order.fulfillmentStatus === 'cancelled' ? 'release' : order.fulfillmentStatus === 'completed' ? 'fulfil' : null
+  if (!outcome) return []
+  const inventoryActor = actor.type === 'admin' ? { type: 'admin' as const, label: actor.label, userId: Number(actor.userId) || null } : actor
+  const units = await settleOrderReservations(req, order, outcome, inventoryActor)
+  if (units === 0) return []
+  const system: AuditActor = { type: 'system', label: 'készlet' }
+  return outcome === 'release'
+    ? [{ type: 'stock_released', actor: system, message: `Készletfoglalás feloldva: ${units} db visszakerült a szabad készletbe.`, newValue: { units } }]
+    : [{ type: 'stock_fulfilled', actor: system, message: `Készletről kiadva: ${units} db (a fizikai készletből levonva).`, newValue: { units } }]
+}
+
 export const auditOrderChange: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
   const context = workflowContext(req)
   const order = doc as OrderDoc
@@ -231,6 +249,7 @@ export const auditOrderChange: CollectionAfterChangeHook = async ({ doc, previou
     events.push(...(await queueStatusEmail(req, order, previous.fulfillmentStatus, order.fulfillmentStatus)))
   }
   if (!previous.saleRecordedAt && order.saleRecordedAt && !order.isDemo) events.push(...(await recordSale(req, order)))
+  if (statusChanged && !order.isDemo) events.push(...(await settleStock(req, order, events[0]?.actor ?? adminActor(req))))
   await writeAuditEvents(req, order, events)
   return doc
 }

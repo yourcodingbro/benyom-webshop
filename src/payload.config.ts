@@ -23,6 +23,8 @@ import { Orders } from "./collections/Orders";
 import { PriceChangeProposals } from "./collections/PriceChangeProposals";
 import { ProductSlugHistory } from "./collections/ProductSlugHistory";
 import { SaleEntries } from "./collections/SaleEntries";
+import { logDatabaseError } from "./collections/utils/diagnostics";
+import { InventoryItems, InventoryMovements, InventoryReservations } from "./collections/Inventory";
 import { ProductSlugReservations } from "./collections/ProductSlugReservations";
 import { Products } from "./collections/Products";
 import { StoreSettings } from "./collections/StoreSettings";
@@ -92,6 +94,8 @@ const plugins: Plugin[] = storage
   : [];
 
 export default buildConfig({
+  // Logs the real cause (SQLSTATE, pool timeout) of database failures behind any API error.
+  hooks: { afterError: [logDatabaseError] },
   admin: {
     user: Users.slug,
     importMap: { baseDir: path.resolve(dirname) },
@@ -120,6 +124,9 @@ export default buildConfig({
     Brands,
     Categories,
     Products,
+    InventoryItems,
+    InventoryMovements,
+    InventoryReservations,
     Orders,
     OrderEvents,
     PriceChangeProposals,

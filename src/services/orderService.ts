@@ -5,6 +5,7 @@ import type { PayloadRequest } from "payload";
 import { FULFILLMENT_LABELS, PAYMENT_LABELS } from "@/config/labels";
 import { FULFILLMENT_TRANSITIONS } from "@/config/order-rules";
 import { getDueEmailJobIds } from "@/dto/email-log";
+import { reserveStockForOrder } from "@/dto/inventory";
 import { addOrder, getOrder, getOrderById, updateOrder } from "@/dto/orders";
 import {
   getActiveProposal,
@@ -120,6 +121,14 @@ function toFieldErrors(
 }
 
 function snapshotLine(line: QuotedLine, index: number): OrderLineSnapshot {
+  if (line.status === "insufficient_stock") {
+    throw new AppError(
+      "VALIDATION",
+      line.stock.maxQuantity
+        ? `A(z) ${line.sku} változatból legfeljebb ${line.stock.maxQuantity} db rendelhető. Csökkentse a mennyiséget.`
+        : `A(z) ${line.sku} változat elfogyott. Távolítsa el a kosárból.`
+    );
+  }
   if (
     line.status !== "ok" ||
     !line.productId ||
@@ -300,6 +309,20 @@ export const orderService: OrderService = {
           isDemo: false,
         },
         async (req: PayloadRequest, saved): Promise<void> => {
+          // Stock is re-checked and reserved under row locks in the order's transaction: if a line can
+          // no longer be covered and may not be preordered, nothing (order, emails) is stored.
+          await reserveStockForOrder(
+            req,
+            saved,
+            lines.map((line: OrderLineSnapshot, index: number) => ({
+              lineId: line.lineId,
+              sku: line.sku,
+              quantity: line.quantity,
+              tracked: quote.lines[index]?.stock.tracked ?? false,
+              allowPreorder: quote.lines[index]?.stock.allowPreorder ?? true,
+            })),
+            customer
+          );
           // Queued in the order's transaction: the order is never stored without its notifications.
           const target = { ...saved, customerEmail: data.customer.email };
           await notificationService.queue(

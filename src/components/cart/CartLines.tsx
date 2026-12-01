@@ -12,6 +12,7 @@ import { ORDERABILITY_LABELS } from '@/config/labels'
 import { useCart } from '@/hooks/useCart'
 import { describeAttributes } from '@/lib/catalog'
 import { formatHuf } from '@/lib/format'
+import { IN_STOCK_NOTE } from '@/lib/inventory'
 import type { QuotedLine } from '@/types/cart'
 import { Skeleton } from '@/components/shadcn/skeleton'
 
@@ -58,9 +59,19 @@ export function CartLines(props: CartLinesProps): React.JSX.Element {
               </p>
             ) : null}
             <p className="text-xs text-muted-foreground">Cikkszám: {line.sku}</p>
-            {line.status !== 'ok' ? (
+            {line.status === 'insufficient_stock' ? (
+              <p className="mt-1 text-sm font-semibold text-destructive">
+                {line.stock.maxQuantity ? `Ebből a változatból legfeljebb ${line.stock.maxQuantity} db rendelhető – csökkentse a mennyiséget.` : 'A változat elfogyott – távolítsa el a rendelés előtt.'}
+              </p>
+            ) : line.status !== 'ok' ? (
               <p className="mt-1 text-sm font-semibold text-destructive">
                 {line.status === 'not_found' ? 'A termék már nem elérhető.' : ORDERABILITY_LABELS[line.orderability ?? 'temporarily_unavailable']} – távolítsa el a rendelés előtt.
+              </p>
+            ) : line.stock.inStock > 0 ? (
+              <p className="mt-1 text-sm">
+                <span className="font-semibold text-sky-900">{line.stock.inStock} db raktárról</span>
+                {line.stock.preorder > 0 ? <> · <span className="font-semibold">{line.stock.preorder} db előrendelésre</span></> : null}
+                <span className="block text-xs text-muted-foreground">{IN_STOCK_NOTE}</span>
               </p>
             ) : null}
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -73,7 +84,7 @@ export function CartLines(props: CartLinesProps): React.JSX.Element {
                     onChange={(value: number | null) => {
                       if (value !== null && value !== line.quantity) void cart.setQuantity(line.sku, value)
                     }}
-                    max={cart.limits.maxLineQuantity}
+                    max={Math.max(Math.min(line.stock.maxQuantity ?? cart.limits.maxLineQuantity, cart.limits.maxLineQuantity), line.quantity, 1)}
                     label={`${line.productName} mennyisége`}
                     compact
                   />

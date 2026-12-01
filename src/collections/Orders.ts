@@ -145,6 +145,7 @@ export const Orders: CollectionConfig = {
           label: 'Előzmények',
           fields: [
             { name: 'history', label: 'Műveleti napló (időrendben)', type: 'join', collection: 'order-events', on: 'order', defaultSort: 'at', defaultLimit: 200, admin: { defaultColumns: ['at', 'type', 'actorLabel', 'message', 'reason'], allowCreate: false } },
+            { name: 'stockReservations', label: 'Készletfoglalások (raktárról lefoglalt darabok)', type: 'join', collection: 'inventory-reservations', on: 'order', defaultSort: 'sku', admin: { defaultColumns: ['sku', 'quantity', 'status', 'settledAt'], allowCreate: false, description: 'A raktárról lefoglalt darabok tételenként. Ami itt nem szerepel, az előrendelés (beszerzendő). Törléskor feloldódnak, teljesítéskor kikerülnek a fizikai készletből.' } },
             { name: 'proposals', label: 'Árváltozási ajánlatok', type: 'join', collection: 'price-change-proposals', on: 'order', defaultSort: '-createdAt', admin: { allowCreate: false } },
             { name: 'emails', label: 'E-mailek', type: 'join', collection: 'email-messages', on: 'order', defaultSort: '-queuedAt', admin: { defaultColumns: ['queuedAt', 'templateId', 'to', 'status'], allowCreate: false } },
           ],

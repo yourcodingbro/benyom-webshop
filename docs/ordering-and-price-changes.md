@@ -5,7 +5,7 @@
 Preorder only: cart → contact/billing → collection or delivery → review → submit → confirmation. Payment, invoicing, inventory and ordering are separate concerns:
 - **payment**: `paymentStatus` (`unpaid` → `paid`/`void`). Payment happens in person. Nothing marks an order paid on submission, and no card data is requested.
 - **invoicing**: none. The checkout says so.
-- **inventory**: none. Orderability flags only.
+- **inventory**: optional per variant. Tracked in-stock units are reserved when the order is created (same transaction), released on cancellation and removed from physical stock on completion; untracked variants and quantities beyond the free stock are preorders. Stock never depends on the payment status. See [inventory.md](inventory.md).
 
 ## Checkout UI
 
@@ -17,8 +17,8 @@ Preorder only: cart → contact/billing → collection or delivery → review �
 1. Validates with `checkoutSchema` (Hungarian messages). Prices are not part of the payload; any extra browser fields are stripped.
 2. Delivery method: must exist and be enabled. Fee `free` → 0 Ft. `fixed` → the configured amount (a whole, non-negative forint amount; Payload validation and a database constraint reject a missing or invalid amount, which is never read as free). The fee is copied into the order, so a later settings change never alters an existing order.
 3. Delivery requires a shipping address. Collection ignores and does not store one.
-4. Re-quotes every line on the server. Any line that is not orderable rejects the order.
-5. Builds the immutable snapshot and inserts it with `addOrder` (idempotent). The order, its *submitted* audit entry and the `order-received` (customer) and `store-new-order` (store) email jobs commit in **one transaction**.
+4. Re-quotes every line on the server. Any line that is not orderable (or above the free stock of a variant that may not be preordered) rejects the order.
+5. Builds the immutable snapshot and inserts it with `addOrder` (idempotent). The order, its *submitted* audit entry, the stock reservations of tracked lines (re-checked under SKU row locks; see [inventory.md](inventory.md#order-lifecycle)) and the `order-received` (customer) and `store-new-order` (store) email jobs commit in **one transaction**.
 6. Attempts delivery after commit. A failed email stays queued for the scheduler and never undoes the order.
 
 ## Submission snapshot

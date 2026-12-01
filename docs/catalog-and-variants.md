@@ -52,7 +52,7 @@ Listings hide **draft** and **discontinued** products. Discontinued product page
 
 ## Orderability
 
-`preorderable` | `temporarily_unavailable` | `discontinued`, on both product and variant. The product level overrides the variant (`effectiveOrderability`). The UI never shows stock quantities. Only "Előrendelhető", "Átmenetileg nem rendelhető" or "Megszűnt termék" appear, plus an optional *estimated* procurement time ("becslés, nem garantált").
+`preorderable` | `temporarily_unavailable` | `discontinued`, on both product and variant. The product level overrides the variant (`effectiveOrderability`). Badges: "Előrendelhető", "Átmenetileg nem rendelhető" or "Megszűnt termék", plus an optional *estimated* procurement time ("becslés, nem garantált"). Variants with inventory tracking add the stock-derived "Raktáron" / "Egyes változatok raktáron" badges and the free quantity on the product page; a tracked variant that may not be preordered is unavailable without free stock. See [inventory.md](inventory.md).
 
 ## Variants
 
@@ -102,5 +102,5 @@ The rest: *Összes márka* (`/markak`) and *Összes kategória* (`/kategoriak`) 
 - Quantity and "Kosárba" share one row (stepper left, button filling the rest, equal 36 px height). A container query hides the button label in narrow cards (two-column phone grid); its accessible name stays.
 - A shared `QuantitySelector` (minus / editable input / plus, Arrow Up/Down) sets the quantity: positive integers only, decrement disabled at 1, typed values validated (`lib/quantity.ts`). The server validates quantities again (`cartLinesSchema`).
 - "Kosárba" with an incomplete selection or invalid quantity shows what is missing; unavailable variants disable the button. On success the exact SKU and quantity are added (an existing line is increased), an inline confirmation shows the added and total quantity, and the cart drawer opens.
-- There is no stock limit (no inventory). The per-line order cap (*Áruház beállítások → Üzleti szabályok*, default 5) still applies and is reported instead of silently clamping.
+- The per-line order cap (*Áruház beállítások → Üzleti szabályok*, default 5) applies and is reported instead of silently clamping. A tracked variant that may not be preordered is also capped at its free stock; otherwise quantities above the free stock are split into in-stock and preorder units, shown before adding ([inventory.md](inventory.md)).
 - Controls are stacked above the card's stretched title link (`relative z-10`), so taps and clicks on swatches and buttons never navigate. All controls are native radios/buttons (keyboard: Tab between groups, arrows within a group).

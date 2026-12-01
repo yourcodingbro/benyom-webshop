@@ -1,6 +1,7 @@
 import { EditViewOnlyField as EditViewOnlyField_607c33889f271eb41d8ba37cb71a55a8 } from '@/components/admin/EditViewOnlyField'
 import { ProductSlugField as ProductSlugField_5f7672852e15c93e577eda58e816d5d4 } from '@/components/admin/ProductSlugField'
 import { ProductImagesField as ProductImagesField_c87a82a25834c9a224a3f99bb8bcd5dd } from '@/components/admin/ProductImagesField'
+import { InventoryPanel as InventoryPanel_bb951f5a8095b3121677a2e5989cbb02 } from '@/components/admin/InventoryPanel'
 import { OrderActions as OrderActions_bd9a3eb0969675b027902d6a22a18ee7 } from '@/components/admin/OrderActions'
 import { EmailPreview as EmailPreview_26ff0c3c8c64756354667624f7216f27 } from '@/components/admin/EmailPreview'
 import { AdminAccountActions as AdminAccountActions_d4c1a39377ab97ab5ac19fd57fa55511 } from '@/components/admin/AdminAccountActions'
@@ -20,6 +21,7 @@ export const importMap = {
   "@/components/admin/EditViewOnlyField#EditViewOnlyField": EditViewOnlyField_607c33889f271eb41d8ba37cb71a55a8,
   "@/components/admin/ProductSlugField#ProductSlugField": ProductSlugField_5f7672852e15c93e577eda58e816d5d4,
   "@/components/admin/ProductImagesField#ProductImagesField": ProductImagesField_c87a82a25834c9a224a3f99bb8bcd5dd,
+  "@/components/admin/InventoryPanel#InventoryPanel": InventoryPanel_bb951f5a8095b3121677a2e5989cbb02,
   "@/components/admin/OrderActions#OrderActions": OrderActions_bd9a3eb0969675b027902d6a22a18ee7,
   "@/components/admin/EmailPreview#EmailPreview": EmailPreview_26ff0c3c8c64756354667624f7216f27,
   "@/components/admin/AdminAccountActions#AdminAccountActions": AdminAccountActions_d4c1a39377ab97ab5ac19fd57fa55511,

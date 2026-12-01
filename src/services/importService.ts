@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto'
 
 import { addBrand, getBrands } from '@/dto/brands'
 import { addCategory, getCategories } from '@/dto/categories'
+import { getStockLevels } from '@/dto/inventory'
 import { addProduct, getAllProducts, updateProduct } from '@/dto/products'
+import { inventoryService, MAX_STOCK_QUANTITY } from '@/services/inventoryService'
 import { assertAdminOrSystem } from '@/lib/authorization'
 import { canonicalJson } from '@/lib/crypto'
 import { parseCsv } from '@/lib/csv'
@@ -16,7 +18,7 @@ import type { Brand, Category, Orderability, Product, ProductImage, ProductVaria
 import { claimImportJob, createImportJob, finishImportJob, getImportJob, recordImportGroup } from '@/dto/import-jobs'
 import { clock } from '@/lib/clock'
 import { AppError } from '@/lib/errors'
-import type { ImportAction, ImportCounts, ImportGroupResult, ImportJob, ImportJobView, ImportReport, ImportRowError, ImportSpecificationChange } from '@/types/import'
+import type { ImportAction, ImportCounts, ImportGroupResult, ImportJob, ImportJobView, ImportReport, ImportRowError, ImportSpecificationChange, ImportStockChange } from '@/types/import'
 
 export type { ImportJobView }
 
@@ -27,7 +29,7 @@ export const CSV_COLUMNS: readonly string[] = [
   'product_id', 'product_slug', 'product_name', 'model', 'brand_slug', 'brand_name', 'category_slugs', 'category_names',
   'status', 'featured', 'product_orderability', 'description', 'sku', 'color_hex', 'color_label', 'storage_gb', 'ram_gb',
   'case_size_mm', 'price_huf', 'variant_orderability', 'procurement_min_days', 'procurement_max_days', 'image_keys',
-  'specifications',
+  'specifications', 'track_inventory', 'stock_quantity',
 ]
 
 
@@ -68,6 +70,10 @@ type RowFields = {
   imageKeys?: string[]
   /** JSON cell; undefined = blank (keep stored), [] = clear. */
   specifications?: SpecificationGroup[]
+  /** undefined = blank or missing column: tracking and stock stay as they are. */
+  trackInventory?: boolean
+  /** Counted physical stock to set (target, not a delta), so re-running a file never adds stock twice. */
+  stockQuantity?: number
 }
 
 type ImportRow = { row: number; productId: string; sku: string; fields: RowFields }
@@ -127,6 +133,7 @@ function parseRow(cells: string[], header: string[], rowNumber: number, errors: 
     procurementMin: int('procurement_min_days', 0, 365),
     procurementMax: int('procurement_max_days', 0, 365),
     imageKeys: list('image_keys'),
+    stockQuantity: int('stock_quantity', 0, MAX_STOCK_QUANTITY),
   }
   for (const [column, slug] of [['product_slug', fields.slug], ['brand_slug', fields.brandSlug]] as const) {
     if (slug !== undefined && !isValidSlug(slug)) fail(column, 'Érvénytelen slug.')
@@ -143,11 +150,12 @@ function parseRow(cells: string[], header: string[], rowNumber: number, errors: 
     if (status === 'draft' || status === 'published') fields.status = status
     else fail('status', 'Értéke draft vagy published lehet.')
   }
-  const featured = value('featured')?.toLowerCase()
-  if (featured !== undefined) {
-    if (['igen', 'true', '1'].includes(featured)) fields.featured = true
-    else if (['nem', 'false', '0'].includes(featured)) fields.featured = false
-    else fail('featured', 'Értéke igen vagy nem lehet.')
+  for (const [column, key] of [['featured', 'featured'], ['track_inventory', 'trackInventory']] as const) {
+    const flag = value(column)?.toLowerCase()
+    if (flag === undefined) continue
+    if (['igen', 'true', '1'].includes(flag)) fields[key] = true
+    else if (['nem', 'false', '0'].includes(flag)) fields[key] = false
+    else fail(column, 'Értéke igen vagy nem lehet.')
   }
   for (const [column, key] of [['product_orderability', 'productOrderability'], ['variant_orderability', 'variantOrderability']] as const) {
     const raw = value(column)
@@ -224,6 +232,8 @@ function groupValue<K extends keyof RowFields>(rows: ImportRow[], key: K, errors
 type ImportPlanEntry = { existing: Product | null; next: Product; rows: ImportRow[] }
 
 type ImportPlan = {
+  /** Rows whose `stock_quantity` is applied after their product group is saved. */
+  stock: { row: number; sku: string; physicalCount: number }[]
   report: ImportReport
   plans: ImportPlanEntry[]
   newBrands: Brand[]
@@ -235,7 +245,7 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
   assertAdminOrSystem(auth)
   const report: ImportReport = {
     dryRun, delimiter: CSV_DELIMITER, rowCount: 0, products: emptyCounts(), variants: emptyCounts(),
-    brandsCreated: [], categoriesCreated: [], errors: [], actions: [], specificationChanges: [],
+    brandsCreated: [], categoriesCreated: [], errors: [], actions: [], specificationChanges: [], stockChanges: [],
   }
   if (new TextEncoder().encode(csv).length > MAX_CSV_BYTES) {
     report.errors.push({ row: 0, column: null, message: 'A fájl túl nagy (legfeljebb 1 MB).' })
@@ -263,6 +273,8 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
   const rows: ImportRow[] = parsed.rows.map((cells: string[], index: number) => parseRow(cells, parsed.header, index + 2, rowErrors))
 
   const products = await getAllProducts(auth)
+  const levels = await getStockLevels(rows.map((row: ImportRow) => row.sku))
+  const stock: ImportPlan['stock'] = []
   const brands = await getBrands()
   const categories = await getCategories()
   const skuOwner = new Map(products.flatMap((product: Product) => product.variants.map((variant: ProductVariant) => [variant.sku, product.id] as const)))
@@ -343,6 +355,7 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
     }
     if (!categoryIds?.length) groupErrors.push({ row: firstRow, column: 'category_slugs', message: 'Legalább egy kategória kötelező.' })
 
+    const pendingStock: ImportStockChange[] = []
     const images: ProductImage[] = [...(existing?.images ?? [])]
     const variants: ProductVariant[] = existing ? existing.variants.map((variant: ProductVariant) => ({ ...variant })) : []
     for (const row of groupRows) {
@@ -380,12 +393,39 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
         orderability: fields.variantOrderability ?? current?.orderability ?? 'preorderable',
         procurementEstimate: minDays !== undefined && maxDays !== undefined ? { minDays, maxDays } : (current?.procurementEstimate ?? null),
         imageIds,
+        // Omitted columns keep tracking and stock; quantities are never written through the product.
+        inventory: { tracked: fields.trackInventory ?? current?.inventory.tracked ?? false, allowPreorder: current?.inventory.allowPreorder ?? true, available: current?.inventory.available ?? 0 },
+      }
+      const level = levels.get(row.sku)
+      const wasTracked = current?.inventory.tracked ?? false
+      if (fields.stockQuantity !== undefined) {
+        if (!next.inventory.tracked) groupErrors.push({ row: row.row, column: 'stock_quantity', message: 'Készletmennyiség csak készletkövetett változatnál adható meg (track_inventory: igen).' })
+        else if (level && fields.stockQuantity < level.reserved) {
+          groupErrors.push({ row: row.row, column: 'stock_quantity', message: `A fizikai készlet nem lehet kevesebb a nyitott rendelésekhez foglalt ${level.reserved} db-nál.` })
+        }
+      }
+      if (fields.stockQuantity !== undefined || (fields.trackInventory !== undefined && fields.trackInventory !== wasTracked)) {
+        pendingStock.push({
+          row: row.row,
+          sku: row.sku,
+          tracking: fields.trackInventory === undefined || fields.trackInventory === wasTracked ? null : fields.trackInventory ? 'on' : 'off',
+          physicalBefore: level?.physical ?? 0,
+          physicalAfter: fields.stockQuantity ?? null,
+          reserved: level?.reserved ?? 0,
+        })
       }
       if (current) variants[variants.indexOf(current)] = next
       else variants.push(next)
     }
 
     // Picked before the error check, so a conflict between rows fails the group instead of being ignored.
+    const status = pick('status') ?? existing?.status ?? 'draft'
+    // Stock is booked only for published products (drafts never affect the shop's inventory).
+    for (const change of pendingStock) {
+      if (change.physicalAfter !== null && status !== 'published') {
+        groupErrors.push({ row: change.row, column: 'stock_quantity', message: 'Készletmennyiség csak közzétett (published) terméknél adható meg; piszkozatnál a nyitókészletet az adminban, a változatnál adja meg.' })
+      }
+    }
     const procurementMin = pick('procurementMin')
     const procurementMax = pick('procurementMax')
     // Replaces the whole list (never appended), so re-importing the same file changes nothing.
@@ -410,7 +450,7 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
       specifications: specifications ?? existing?.specifications ?? [],
       images,
       variants,
-      status: pick('status') ?? existing?.status ?? 'draft',
+      status,
       featured: pick('featured') ?? existing?.featured ?? false,
       orderability: pick('productOrderability') ?? existing?.orderability ?? 'preorderable',
       procurementEstimate: existing?.procurementEstimate ?? (procurementMin !== undefined && procurementMax !== undefined ? { minDays: procurementMin, maxDays: procurementMax } : null),
@@ -419,6 +459,8 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
       updatedAt: existing?.updatedAt ?? '',
     }
     plans.push({ existing, next, rows: groupRows })
+    report.stockChanges?.push(...pendingStock)
+    for (const change of pendingStock) if (change.physicalAfter !== null) stock.push({ row: change.row, sku: change.sku, physicalCount: change.physicalAfter })
     const before = existing?.specifications ?? []
     if (specifications !== undefined && canonicalJson(before) !== canonicalJson(specifications)) {
       const specRow = groupRows.find((row: ImportRow) => row.fields.specifications !== undefined)?.row ?? firstRow
@@ -450,6 +492,7 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
   return {
     report,
     plans,
+    stock,
     newBrands: [...newBrands.values()].filter((brand: Brand) => usedBrandIds.has(brand.id)),
     newCategories: [...newCategories.values()].filter((category: Category) => usedCategoryIds.has(category.id)),
   }
@@ -458,7 +501,7 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
 /** Early-exit paths above return a bare report; normalize them to a plan with no groups. */
 async function plan(csv: string, dryRun: boolean, auth: AuthorizationContext): Promise<ImportPlan> {
   const result = await planImport(csv, dryRun, auth)
-  return 'plans' in result ? result : { report: result, plans: [], newBrands: [], newCategories: [] }
+  return 'plans' in result ? result : { report: result, plans: [], stock: [], newBrands: [], newCategories: [] }
 }
 
 /**
@@ -466,7 +509,17 @@ async function plan(csv: string, dryRun: boolean, auth: AuthorizationContext): P
  * is created or updated through Payload, so the same validation applies as in the admin form.
  * Omitted CSV fields keep their stored values (the plan merges with the existing product).
  */
-async function applyGroup(entry: ImportPlanEntry, importPlan: ImportPlan, auth: AuthorizationContext): Promise<ImportGroupResult> {
+/**
+ * The group's `stock_quantity` targets, through the inventory service (locked, recorded as "CSV-import").
+ * One key per run (job) and SKU: a resumed or retried job never applies the same adjustment twice.
+ */
+async function applyStock(entry: ImportPlanEntry, importPlan: ImportPlan, runKey: string, auth: AuthorizationContext): Promise<void> {
+  for (const target of importPlan.stock.filter((item) => entry.rows.some((row: ImportRow) => row.row === item.row))) {
+    await inventoryService.importStock({ sku: target.sku, physicalCount: target.physicalCount, reason: `CSV-import (${target.row}. sor)`, idempotencyKey: `import:${runKey}:${target.sku}` }, auth)
+  }
+}
+
+async function applyGroup(entry: ImportPlanEntry, importPlan: ImportPlan, runKey: string, auth: AuthorizationContext): Promise<ImportGroupResult> {
   const { existing, next } = entry
   const counts = emptyCounts()
   for (const row of entry.rows) {
@@ -482,15 +535,17 @@ async function applyGroup(entry: ImportPlanEntry, importPlan: ImportPlan, auth: 
   }
   const { id, createdAt: _createdAt, updatedAt: _updatedAt, ...fields } = next
   const rows = entry.rows.map((row: ImportRow) => row.row)
+  // The product is saved first: switching tracking on creates the SKU's inventory row the stock needs.
+  let product: ImportGroupResult['product'] = 'skip'
   if (!existing) {
     await addProduct({ ...fields, id }, auth)
-    return { product: 'create', variants: counts, rows, error: null }
-  }
-  if (canonicalJson(existing) !== canonicalJson(next)) {
+    product = 'create'
+  } else if (canonicalJson(existing) !== canonicalJson(next)) {
     await updateProduct(id, fields, auth)
-    return { product: 'update', variants: counts, rows, error: null }
+    product = 'update'
   }
-  return { product: 'skip', variants: counts, rows, error: null }
+  await applyStock(entry, importPlan, runKey, auth)
+  return { product, variants: counts, rows, error: null }
 }
 
 /** Builds the final report from the per-group results recorded on the job. */
@@ -519,7 +574,8 @@ export const importService: ImportService = {
   async applyImport(csv: string, auth: AuthorizationContext): Promise<ImportReport> {
     const importPlan = await plan(csv, false, auth)
     const results: Record<string, ImportGroupResult> = {}
-    for (const entry of importPlan.plans) results[entry.next.id] = await applyGroup(entry, importPlan, auth)
+    const runKey = `run-${randomUUID()}`
+    for (const entry of importPlan.plans) results[entry.next.id] = await applyGroup(entry, importPlan, runKey, auth)
     return importPlan.plans.length > 0 ? reportFromResults(importPlan.report, results) : importPlan.report
   },
 
@@ -557,7 +613,7 @@ export const importService: ImportService = {
         }
         let result: ImportGroupResult
         try {
-          result = await applyGroup(entry, importPlan, auth)
+          result = await applyGroup(entry, importPlan, `job-${id}`, auth)
         } catch (error: unknown) {
           const message = error instanceof AppError ? error.message : 'Váratlan hiba a termékcsoport mentésekor.'
           result = { product: 'fail', variants: { ...emptyCounts(), failed: entry.rows.length }, rows: entry.rows.map((row: ImportRow) => row.row), error: `${entry.next.id}: ${message}` }

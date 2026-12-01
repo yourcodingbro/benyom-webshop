@@ -41,7 +41,7 @@ src/
 │   ├── hooks/               Payload lifecycle hooks shared by collections: orderHooks (edit rules, audit, sales, status emails), taxonomyHooks (brand/category slug + id)
 │   └── utils/               helpers: access.ts, fields.ts (field factories, validators), endpoints.ts (admin endpoints), nav-groups.ts (sidebar groups + order), db.ts (row locks), emailJobs.ts, slugs.ts
 ├── dto/                     data access on the Payload Local API (the only database path), transactions
-├── services/                business services (order, priceChange, email, notification, import, scheduler, contact, …)
+├── services/                business services (order, priceChange, email, notification, import, inventory, scheduler, contact, …)
 ├── types/                   shared, browser-safe application types
 ├── schemas/                 zod schemas (checkout, proposal, listing URL parsing)
 ├── emails/                  Hungarian React Email templates (.tsx), rendered to HTML + text

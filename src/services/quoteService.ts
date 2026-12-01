@@ -3,6 +3,7 @@ import 'server-only'
 import { QUOTE_TTL_HOURS } from '@/config/shop'
 import { getVariantsBySku } from '@/dto/products'
 import { effectiveOrderability, primaryImage, variantImages } from '@/lib/catalog'
+import { splitByStock } from '@/lib/inventory'
 import { addHours, clock } from '@/lib/clock'
 import { hmac, safeEqual } from '@/lib/crypto'
 import { multiplyHuf, sumHuf } from '@/lib/money'
@@ -75,6 +76,7 @@ export const quoteService: QuoteService = {
           sku: line.sku, quantity: line.quantity, status: 'not_found', orderability: null, productId: null,
           productName: 'Ismeretlen termék', productSlug: null, brandName: '', brandId: null, categoryIds: [], attributes: null, imageUrl: null, imageAlt: '',
           unitPrice: 0, catalogUnitPrice: 0, lineTotal: 0, priceSource: 'catalog', quoteToken: null, quoteExpiresAt: null,
+          stock: { tracked: false, allowPreorder: true, inStock: 0, preorder: line.quantity, maxQuantity: null },
         }
       }
       const { product, variant, brand } = lookup
@@ -84,11 +86,15 @@ export const quoteService: QuoteService = {
       const fresh = keepQuote ? null : quoteService.issueQuote(variant.sku, variant.price)
       const unitPrice = keepQuote && existing ? existing.unitPrice : variant.price
       const image = variantImages(product, variant)[0] ?? primaryImage(product)
-      const available = orderability === 'preorderable'
+      const split = splitByStock(variant, line.quantity)
+      const { tracked, allowPreorder } = variant.inventory
+      const maxQuantity = tracked && !allowPreorder ? variant.inventory.available : null
+      const status: QuotedLine['status'] = orderability !== 'preorderable' ? 'unavailable' : maxQuantity !== null && line.quantity > maxQuantity ? 'insufficient_stock' : 'ok'
+      const available = status === 'ok'
       return {
         sku: variant.sku,
         quantity: line.quantity,
-        status: available ? 'ok' : 'unavailable',
+        status,
         orderability,
         productId: product.id,
         productName: product.name,
@@ -105,6 +111,7 @@ export const quoteService: QuoteService = {
         priceSource: keepQuote ? 'quote' : 'catalog',
         quoteToken: keepQuote && line.quoteToken ? line.quoteToken : (fresh?.token ?? null),
         quoteExpiresAt: keepQuote && existing ? existing.expiresAt : (fresh?.expiresAt ?? null),
+        stock: { tracked, allowPreorder, ...split, maxQuantity },
       }
     })
     return {

@@ -30,6 +30,21 @@ export type ImportReport = {
   actions: ImportAction[]
   /** Per product whose `specifications` cell changes them. Absent in reports stored before the column existed. */
   specificationChanges?: ImportSpecificationChange[]
+  /** Per row with a `stock_quantity` or `track_inventory` cell. Absent in reports stored before the columns existed. */
+  stockChanges?: ImportStockChange[]
+}
+
+/** Intended inventory change of one variant, shown in the dry run. */
+export type ImportStockChange = {
+  row: number
+  sku: string
+  /** Tracking switched on / off by `track_inventory`; null = unchanged. */
+  tracking: 'on' | 'off' | null
+  /** Physical stock now (0 for a variant not tracked yet) and the target from `stock_quantity`; null = no quantity given. */
+  physicalBefore: number
+  physicalAfter: number | null
+  /** Units currently reserved for open orders; physical stock cannot go below this. */
+  reserved: number
 }
 
 /** What a `specifications` cell will do to one product, shown before the import is confirmed. */

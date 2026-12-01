@@ -61,7 +61,7 @@ export const notificationService: NotificationService = {
       {
         idempotencyKey: notificationKey(input.templateId, input.order.reference, input.proposalId, input.status),
         category: input.recipientRole === 'store' ? 'store' : 'customer',
-        to: input.recipientRole === 'store' ? getStoreRecipient(await getEmailSettings()) : input.order.customerEmail,
+        to: input.recipientRole === 'store' ? getStoreRecipient(await getEmailSettings(req)) : input.order.customerEmail,
         replyTo: null,
         template: { id: input.templateId, orderReference: input.order.reference, proposalId: input.proposalId, contactMessageId: null, status: input.status },
         orderId: input.order.id,

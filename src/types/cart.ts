@@ -5,7 +5,8 @@ import type { HufAmount, IsoDateTime } from '@/types/common'
 export type QuotedLine = {
   sku: string
   quantity: number
-  status: 'ok' | 'unavailable' | 'not_found'
+  /** insufficient_stock: more than the free stock of a variant that may not be preordered. */
+  status: 'ok' | 'unavailable' | 'not_found' | 'insufficient_stock'
   orderability: Orderability | null
   productId: string | null
   productName: string
@@ -22,6 +23,19 @@ export type QuotedLine = {
   priceSource: 'quote' | 'catalog'
   quoteToken: string | null
   quoteExpiresAt: IsoDateTime | null
+  /** Server view of the free stock for this quantity. Not a reservation: re-checked when the order is placed. */
+  stock: LineStock
+}
+
+export type LineStock = {
+  tracked: boolean
+  allowPreorder: boolean
+  /** Units the free stock covers now (immediate personal collection). */
+  inStock: number
+  /** Units that would be preordered. */
+  preorder: number
+  /** Largest orderable quantity when preordering beyond the stock is not allowed; null = only the cart limit. */
+  maxQuantity: number | null
 }
 
 export type CartQuote = {

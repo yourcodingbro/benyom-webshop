@@ -33,7 +33,7 @@ describe('admin sidebar groups', () => {
     expect(groups.map((group) => group.label)).toEqual([...NAV_GROUP_ORDER])
     expect(Object.values(NAV_GROUPS).sort()).toEqual([...NAV_GROUP_ORDER].sort())
     // Order inside a group stays the registration order.
-    expect(groups.find((group) => group.label === NAV_GROUPS.STORE)?.slugs).toEqual(['brands', 'categories', 'products'])
+    expect(groups.find((group) => group.label === NAV_GROUPS.STORE)?.slugs).toEqual(['brands', 'categories', 'products', 'inventory-items', 'inventory-movements', 'inventory-reservations'])
     expect(groups.find((group) => group.label === NAV_GROUPS.SYSTEM)?.slugs).toEqual(['media', 'users', 'import-jobs'])
     expect(groups.find((group) => group.label === NAV_GROUPS.NOTIFICATIONS)?.slugs).toEqual(['email-messages', 'email-events', 'contact-messages'])
     // Beállítások: four settings pages; the FAQ collection has no entry of its own (Áruház beállítások → GYIK).

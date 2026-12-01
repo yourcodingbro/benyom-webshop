@@ -11,6 +11,7 @@ import { getBrands } from '@/dto/brands'
 import { getCategories } from '@/dto/categories'
 import { getCanonicalSlugForFormer, getProductBySlug } from '@/dto/products'
 import { effectiveOrderability, primaryImage } from '@/lib/catalog'
+import { isInStock } from '@/lib/inventory'
 import { entityMetadata } from '@/lib/metadata'
 import type { Orderability, Product } from '@/types/catalog'
 
@@ -40,7 +41,7 @@ function structuredData(product: Product, brandName: string): Record<string, unk
       sku: variant.sku,
       price: variant.price,
       priceCurrency: 'HUF',
-      availability: SCHEMA_AVAILABILITY[effectiveOrderability(product, variant)],
+      availability: effectiveOrderability(product, variant) === 'preorderable' && isInStock(variant) ? 'https://schema.org/InStock' : SCHEMA_AVAILABILITY[effectiveOrderability(product, variant)],
       url: `${url}?valtozat=${encodeURIComponent(variant.sku)}`,
     })),
   }

@@ -27,6 +27,8 @@ Example file: [`public/minta/termekimport-minta.csv`](../public/minta/termekimpo
 | `procurement_min_days`, `procurement_max_days` | variant | Integers; min ≤ max. |
 | `image_keys` | variant | `\|`-separated **existing** media object keys of that product. URLs are rejected (no remote downloads, so no SSRF surface). |
 | `specifications` | product | JSON array, same structure as the admin **Specifikáció** field and the product page. Blank keeps the stored specifications, `[]` clears them. See [Specifications](#specifications). |
+| `track_inventory` | variant | `igen`/`nem`: switches stock tracking for the variant. Blank or omitted keeps it. See [Inventory columns](#inventory-columns). |
+| `stock_quantity` | variant | Counted physical stock (whole units, 0–100 000) of a tracked variant of a **published** product. Blank or omitted keeps the stock. |
 
 Product-level values may appear on any row of the group. Conflicting non-empty values in the same group are an error.
 
@@ -55,6 +57,15 @@ Excel and LibreOffice do this automatically when you paste the JSON into a cell 
 - **Non-empty value:** it replaces the product's whole list, with groups and items in the given order. Nothing is appended, so importing the same file again changes nothing.
 - **Multi-row products:** put the cell on the product's main row (any one row of the group works) and leave it blank on the others. Two different values in the same product's rows (including `[]` against a list) are a conflict, and the whole product group fails.
 - **Preview:** before you apply, the dry-run report lists per product what changes under "Specifikáció változások": added and removed `Csoport › Megnevezés` entries, changed values (`régi → új`), or that everything is cleared.
+
+## Inventory columns
+
+Both columns are optional, so older files keep working: **omitted or blank cells never reset tracking or stock**.
+
+- `stock_quantity` is the **counted physical quantity to set**, not a delta. The dry run lists each intended change (*Készletváltozások*: tracking on/off, physical before → after with the difference, and the units reserved for open orders).
+- It is applied after the product group is saved (switching tracking on creates the SKU's inventory row), through the inventory service: row-locked, recorded in *Készletmozgások* as "CSV-import (n. sor)". The difference is computed at that moment from the current stock.
+- One adjustment key per import job and SKU: a resumed or retried job never applies it twice. A new upload is a new job and applies again.
+- Row-level errors: a quantity that is not a whole number in range, a quantity for a variant without tracking, a quantity for a product that stays a draft (drafts never affect inventory; enter the initial stock in the admin instead), or a quantity below the units reserved for open orders. Order reservations themselves are never changed by an import.
 
 ## Rules
 

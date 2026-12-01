@@ -23,6 +23,8 @@ import * as migration_20261127_171516_preorder_steps_group from './20261127_1715
 import * as migration_20261127_171543_remove_old_process_steps from './20261127_171543_remove_old_process_steps';
 import * as migration_20261127_172209_process_heading_group from './20261127_172209_process_heading_group';
 import * as migration_20261127_172226_remove_old_process_heading from './20261127_172226_remove_old_process_heading';
+import * as migration_20261201_154734_inventory from './20261201_154734_inventory';
+import * as migration_20261201_174204_variant_initial_stock from './20261201_174204_variant_initial_stock';
 
 export const migrations = [
   {
@@ -148,6 +150,16 @@ export const migrations = [
   {
     up: migration_20261127_172226_remove_old_process_heading.up,
     down: migration_20261127_172226_remove_old_process_heading.down,
-    name: '20261127_172226_remove_old_process_heading'
+    name: '20261127_172226_remove_old_process_heading',
+  },
+  {
+    up: migration_20261201_154734_inventory.up,
+    down: migration_20261201_154734_inventory.down,
+    name: '20261201_154734_inventory',
+  },
+  {
+    up: migration_20261201_174204_variant_initial_stock.up,
+    down: migration_20261201_174204_variant_initial_stock.down,
+    name: '20261201_174204_variant_initial_stock'
   },
 ];

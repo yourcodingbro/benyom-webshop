@@ -33,6 +33,7 @@ Payload Local API (src/dto/payload.ts) → @payloadcms/db-postgres → Supabase 
 | Email | `emailService.sendEmail(input)`, persisted jobs, `processDue`, `retry`, `handleWebhook` |
 | Scheduler | `schedulerService.runOnce()` via `GET /cron/process`, called every 5 minutes by GitHub Actions (`.github/workflows/process-cron.yml`, `APP_URL` variable + `CRON_SECRET` secret; runs only on `main` and may be delayed, deadlines use persisted timestamps); see [deployment.md](deployment.md#scheduler-github-actions) |
 | CSV | `importService.createJob`, `importService.runJob` (admin), `previewImport`/`applyImport` |
+| Inventory | `inventoryService.receiveStock`, `.correctStock`, `.importStock`, `.getStock`; reservations in the order transaction (`reserveStockForOrder`), settlement in the Orders hook; see [inventory.md](inventory.md) |
 | Navigation | `catalogService.getNavigation()` (mobile menu, /markak). The desktop header has fixed links: Összes termék, Kapcsolat (Fizetés és szállítás is in the footer) |
 | Contact form | `contactService.submitContactMessage(input)` → `addContactMessage` (idempotent) → `emailService.sendEmail` |
 | Dev tools | `/fejlesztes` (non-production only): manual scheduler run |
@@ -41,7 +42,7 @@ Payload Local API (src/dto/payload.ts) → @payloadcms/db-postgres → Supabase 
 
 1. Product page → `CartProvider.addItem` → `quoteCartAction` → `quoteService.quoteCart` → `getVariantsBySku` (DTO). The browser stores `{ sku, quantity, quoteToken }` in localStorage.
 2. Checkout form → `placeOrderAction(payload)` → `orderService.placeOrder`:
-   validate (zod) → load settings (DTO) → re-quote on the server → build snapshot → `addOrder` (DTO, idempotent) → `notificationService.notify` ×2.
+   validate (zod) → load settings (DTO) → re-quote on the server (with the stock split) → build snapshot → `addOrder` (DTO, idempotent; reserves tracked stock under row locks and queues the emails in the same transaction) → deliver the queued emails.
 3. The action sets an httpOnly cookie (`benyom_rendeles`, path `/rendeles`) with `reference.hmac`. The confirmation page reads it. No order data goes into a URL.
 
 ## Security boundaries

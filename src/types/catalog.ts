@@ -55,6 +55,18 @@ export type ProcurementEstimate = {
   maxDays: number
 }
 
+/**
+ * Inventory of one sellable variant (SKU). Untracked variants keep the plain preorder behavior.
+ * `available` = physical stock − active reservations; always 0 when untracked. Read-only here:
+ * stock changes only through the inventory service, never through a product save.
+ */
+export type VariantInventory = {
+  tracked: boolean
+  /** Tracked variants only: quantities beyond the available stock may still be preordered. */
+  allowPreorder: boolean
+  available: number
+}
+
 export type ProductVariant = {
   sku: string
   attributes: VariantAttributes
@@ -62,6 +74,7 @@ export type ProductVariant = {
   orderability: Orderability
   procurementEstimate: ProcurementEstimate | null
   imageIds: string[]
+  inventory: VariantInventory
 }
 
 export type SpecificationGroup = {

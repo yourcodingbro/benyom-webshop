@@ -47,6 +47,8 @@ export function toProduct(doc: ProductDoc): Product {
     orderability: variant.orderability,
     procurementEstimate: toEstimate(variant.procurementEstimate),
     imageIds: collect(variant.images),
+    // Stock levels are filled in by the products DTO (withStock); untracked variants keep 0.
+    inventory: { tracked: variant.trackInventory === true, allowPreorder: variant.allowPreorderBeyondStock !== false, available: 0 },
   }))
   return {
     id: doc.id,
@@ -100,6 +102,9 @@ export function toProductData(input: Partial<ProductInput>): Partial<ProductData
       orderability: variant.orderability,
       procurementEstimate: { minDays: variant.procurementEstimate?.minDays ?? null, maxDays: variant.procurementEstimate?.maxDays ?? null },
       images: variant.imageIds.map(Number).filter(Number.isSafeInteger),
+      // Settings only: stock quantities never travel through a product save.
+      trackInventory: variant.inventory.tracked,
+      allowPreorderBeyondStock: variant.inventory.allowPreorder,
     }))
   }
   return data

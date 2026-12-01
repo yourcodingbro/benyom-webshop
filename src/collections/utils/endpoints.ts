@@ -207,3 +207,36 @@ export const mediaEndpoints: Endpoint[] = [
     },
   },
 ]
+
+export const inventoryEndpoints: Endpoint[] = [
+  {
+    // Current physical / reserved / available stock of one SKU (admin stock panel).
+    path: '/stock/:sku',
+    method: 'get',
+    handler: async (req: PayloadRequest): Promise<Response> => {
+      const auth = adminAuth(req)
+      if (!auth) return forbidden()
+      const { inventoryService } = await import('@/services/inventoryService')
+      return respond(async () => inventoryService.getStock(String(req.routeParams?.sku ?? ''), auth))
+    },
+  },
+  {
+    // Body: { kind: 'receive', quantity, reason } or { kind: 'correction', physicalCount, reason }.
+    path: '/stock/:sku/adjust',
+    method: 'post',
+    handler: async (req: PayloadRequest): Promise<Response> => {
+      const auth = adminAuth(req)
+      if (!auth) return forbidden()
+      const body = await readJson(req)
+      const { inventoryService } = await import('@/services/inventoryService')
+      const sku = String(req.routeParams?.sku ?? '')
+      const reason = text(body.reason)
+      const requestId = text(body.requestId)
+      return respond(async () =>
+        body.kind === 'receive'
+          ? inventoryService.receiveStock({ sku, quantity: Number(body.quantity), reason, requestId }, auth)
+          : inventoryService.correctStock({ sku, physicalCount: Number(body.physicalCount), reason, requestId }, auth),
+      )
+    },
+  },
+]

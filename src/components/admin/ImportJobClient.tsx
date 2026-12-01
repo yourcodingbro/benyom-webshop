@@ -75,6 +75,31 @@ function ReportTable(props: ReportTableProps): React.JSX.Element {
           </ul>
         </>
       ) : null}
+      {report.stockChanges?.length ? (
+        <>
+          <h4>Készletváltozások</h4>
+          <ul>
+            {report.stockChanges.map((change) => (
+              <li key={`${change.sku}-${change.row}`}>
+                <strong>{change.sku}</strong> ({change.row}. sor):{' '}
+                {[
+                  change.tracking === 'on' ? 'készletkövetés bekapcsol' : change.tracking === 'off' ? 'készletkövetés kikapcsol (a készlet és a napló megmarad)' : null,
+                  change.physicalAfter === null
+                    ? null
+                    : change.physicalAfter === change.physicalBefore
+                      ? `fizikai készlet marad ${change.physicalBefore} db`
+                      : `fizikai készlet ${change.physicalBefore} → ${change.physicalAfter} db (${change.physicalAfter > change.physicalBefore ? '+' : ''}${change.physicalAfter - change.physicalBefore})`,
+                  change.reserved > 0 ? `foglalt: ${change.reserved} db` : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+                .
+              </li>
+            ))}
+          </ul>
+          <p>A mennyiség a megadott darabszámra áll be (nem hozzáadódik); a végleges különbség a futtatáskor, a friss készlet alapján számolódik, és a Készletmozgások naplóba kerül.</p>
+        </>
+      ) : null}
       {report.errors.length > 0 ? (
         <>
           <h4>Hibák (a hibás termékcsoport egésze kimarad)</h4>

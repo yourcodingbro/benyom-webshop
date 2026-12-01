@@ -85,6 +85,9 @@ export type AgreedPricing = {
 
 export type OrderEventType =
   | 'submitted'
+  | 'stock_reserved'
+  | 'stock_released'
+  | 'stock_fulfilled'
   | 'receipt_recorded'
   | 'sale_recorded'
   | 'imported'

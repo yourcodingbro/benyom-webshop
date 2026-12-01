@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   APIError,
   type CollectionAfterChangeHook,
+  type CollectionBeforeChangeHook,
   type CollectionBeforeValidateHook,
   type CollectionConfig,
   type Field,
@@ -26,6 +27,8 @@ import {
   slugField,
   stableIdField,
 } from "@/collections/utils/fields";
+import { adminActor } from "@/collections/hooks/orderHooks";
+import { applyInitialStock, syncProductInventory } from "@/collections/utils/inventory";
 import { clock } from "@/lib/clock";
 import { slugify } from "@/lib/slug";
 import { NAV_GROUPS } from "@/collections/utils/nav-groups";
@@ -237,6 +240,44 @@ const trackSlugChanges: CollectionAfterChangeHook = async ({
   return doc;
 };
 
+type InitialStock = { sku: string; quantity: number };
+const INITIAL_STOCK_CONTEXT = "pendingInitialStock";
+
+/**
+ * Initial stock ("Nyitókészlet") stays on the variant while the product is a draft: draft saves and
+ * autosaves keep the entered value and change no stock. Publishing takes it out of the published data and
+ * hands it to syncInventory, which books it in the same transaction.
+ */
+const takeInitialStock: CollectionBeforeChangeHook = ({ data, req }) => {
+  if (data?._status !== "published" || !Array.isArray(data.variants)) return data;
+  const pending: InitialStock[] = [];
+  for (const variant of data.variants as { sku?: string | null; trackInventory?: boolean | null; initialStock?: number | null }[]) {
+    if (variant.trackInventory === true && typeof variant.sku === "string" && typeof variant.initialStock === "number" && variant.initialStock > 0) {
+      pending.push({ sku: variant.sku.trim().toUpperCase(), quantity: variant.initialStock });
+    }
+    variant.initialStock = null;
+  }
+  req.context[INITIAL_STOCK_CONTEXT] = pending;
+  return data;
+};
+
+/**
+ * Published saves only (a draft never affects the shop's inventory): one inventory row per tracked SKU,
+ * then the initial stock taken from this publish, once per SKU (movement key `initial:<SKU>`), all in the
+ * save's transaction. Repeated publishes find no initial stock left and change nothing.
+ */
+const syncInventory: CollectionAfterChangeHook = async ({ doc, req }) => {
+  const pending = (req.context[INITIAL_STOCK_CONTEXT] as InitialStock[] | undefined) ?? [];
+  req.context[INITIAL_STOCK_CONTEXT] = [];
+  if (doc._status !== "published") return doc;
+  await syncProductInventory(req, doc);
+  const actor = adminActor(req);
+  for (const item of pending) {
+    await applyInitialStock(req, item.sku, item.quantity, actor.type === "admin" ? { type: "admin", label: actor.label, userId: Number(actor.userId) || null } : actor);
+  }
+  return doc;
+};
+
 /** Only the product's own categories can be primary. */
 const ownCategories: FilterOptions = ({ data }) => {
   const ids = relationIds(
@@ -345,7 +386,7 @@ export const Products: CollectionConfig = {
       options: ORDERABILITY_OPTIONS,
       admin: {
         description:
-          "Felülírja a változatok rendelhetőségét, ha nem „Előrendelhető”. Készletet nem kezelünk.",
+          "Felülírja a változatok rendelhetőségét, ha nem „Előrendelhető”. A raktárkészlet változatonként kapcsolható be (Változatok → Készlet).",
       },
     },
     procurementGroup(),
@@ -423,8 +464,57 @@ export const Products: CollectionConfig = {
           required: true,
           defaultValue: "preorderable",
           options: ORDERABILITY_OPTIONS,
+          admin: {
+            description:
+              "Azt szabja meg, rendelhető-e a változat. A „Raktáron” jelzés nem itt választható: a szabad készletből (fizikai − foglalt) számolódik, és csak rendelhető változatnál jelenik meg.",
+          },
         },
         procurementGroup(),
+        {
+          type: "collapsible",
+          label: "Készlet",
+          admin: { initCollapsed: false },
+          fields: [
+            {
+              name: "trackInventory",
+              label: "Készletkövetés",
+              type: "checkbox",
+              defaultValue: false,
+              admin: {
+                description:
+                  "Bekapcsolva a változat készlete számít: amíg van szabad készlet (fizikai − foglalt), a változat „Raktáron” jelzést kap, és ezek a darabok nyitvatartási időben azonnal, személyesen átvehetők. Kikapcsolva a megszokott előrendeléses mód marad.",
+              },
+            },
+            {
+              name: "allowPreorderBeyondStock",
+              label: "Előrendelés a készleten felül",
+              type: "checkbox",
+              defaultValue: true,
+              admin: {
+                condition: (_data, sibling) => sibling?.trackInventory === true,
+                description:
+                  "Az előrendelés engedélye független a készlettől: bekapcsolva a szabad készleten felüli mennyiség (és elfogyás után minden darab) előrendelhető; kikapcsolva legfeljebb a szabad készlet rendelhető. A „Rendelhetőség” mindig erősebb.",
+              },
+            },
+            {
+              // Initial stock of a variant without stock yet; booked once when the product is published.
+              // The panel also shows the stock and the stock actions once the SKU has stock.
+              name: "initialStock",
+              label: "Nyitókészlet (db)",
+              type: "number",
+              min: 0,
+              max: 100000,
+              validate: (value: number | null | undefined) =>
+                value === null || value === undefined || (Number.isSafeInteger(value) && value >= 0 && value <= 100000)
+                  ? true
+                  : "Nem negatív egész számot adjon meg (legfeljebb 100 000).",
+              admin: {
+                condition: (_data, sibling) => sibling?.trackInventory === true,
+                components: { Field: "@/components/admin/InventoryPanel#InventoryPanel" },
+              },
+            },
+          ],
+        },
         imagesField("images", "Változat képei"),
       ],
     },
@@ -432,6 +522,7 @@ export const Products: CollectionConfig = {
   ],
   hooks: {
     beforeValidate: [assignProductIdentity, enforceUniqueSkus],
-    afterChange: [trackSlugChanges],
+    beforeChange: [takeInitialStock],
+    afterChange: [trackSlugChanges, syncInventory],
   },
 };

@@ -113,11 +113,18 @@ export function CartProvider(props: CartProviderProps): React.JSX.Element {
       const result = await requote(next)
       if (result === null) return { ok: false, message: 'A kosár időközben megváltozott. Próbálja újra.' }
       if (typeof result === 'string') return { ok: false, message: result }
-      if (result.lines.find((line) => line.sku === sku)?.status !== 'ok') {
-        // The server refused the variant: restore the previous cart.
+      const quoted = result.lines.find((line) => line.sku === sku)
+      if (quoted?.status !== 'ok') {
+        // The server refused the variant or the quantity: restore the previous cart.
         await requote(lines)
-        setError('Ez a változat jelenleg nem rendelhető.')
-        return { ok: false, message: 'Ez a változat jelenleg nem rendelhető.' }
+        const message =
+          quoted?.status === 'insufficient_stock'
+            ? quoted.stock.maxQuantity
+              ? `Ebből a változatból legfeljebb ${quoted.stock.maxQuantity} db rendelhető${existing ? ` (a kosárban már ${existing.quantity} db van)` : ''}.`
+              : 'Ez a változat elfogyott.'
+            : 'Ez a változat jelenleg nem rendelhető.'
+        setError(message)
+        return { ok: false, message }
       }
       setDrawerOpen(true)
       return { ok: true, quantityInCart: total }

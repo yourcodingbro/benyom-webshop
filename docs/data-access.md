@@ -39,6 +39,8 @@ All data goes through **Payload's Local API on Supabase PostgreSQL** (`src/dto/p
 | `claimEmailJob` / `completeEmailJob` | one delivery attempt at a time per email; stale claims recoverable; demo jobs cancelled | row lock + state check |
 | `applyProviderEvent` | duplicate webhooks are no-ops; no backwards state change | unique `eventId`, status ranking |
 | `claimImportJob` / `recordImportGroup` | one batch per job; progress saved per product group | row lock + heartbeat |
+| `applyStockMovement` | physical ≥ reserved ≥ 0 after every change; each logical adjustment applies once; every change recorded | SKU row lock, idempotency key checked after the lock, database CHECKs, append-only movements |
+| `reserveStockForOrder` / `settleOrderReservations` | concurrent checkouts never reserve the same units; release/fulfil exactly once | SKU rows locked in a fixed order inside the order transaction; reservation row lock + `status = active` check |
 
 ## Request context (`req.context`)
 

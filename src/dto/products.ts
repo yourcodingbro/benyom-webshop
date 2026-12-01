@@ -2,6 +2,7 @@ import 'server-only'
 
 import { DEFAULT_PRODUCT_SORT } from '@/config/shop'
 import { toBrand, toCategory, toProduct, toProductData } from '@/dto/catalog-mappers'
+import { getStockLevels } from '@/dto/inventory'
 import { isUniqueViolation, payloadClient, relationId } from '@/dto/payload'
 import { assertAdminOrSystem } from '@/lib/authorization'
 import type { Product as ProductDoc } from '@/payload-types'
@@ -32,6 +33,19 @@ import type {
 
 type Catalog = { brands: Brand[]; categories: Category[]; products: Product[] }
 
+/** Fills in the available stock of tracked variants (one query for all of them). */
+async function withStock(products: Product[]): Promise<Product[]> {
+  const skus = products.flatMap((product: Product) => product.variants.filter((variant: ProductVariant) => variant.inventory.tracked).map((variant: ProductVariant) => variant.sku))
+  if (skus.length === 0) return products
+  const levels = await getStockLevels(skus)
+  return products.map((product: Product) => ({
+    ...product,
+    variants: product.variants.map((variant: ProductVariant) =>
+      variant.inventory.tracked ? { ...variant, inventory: { ...variant.inventory, available: Math.max(levels.get(variant.sku)?.available ?? 0, 0) } } : variant,
+    ),
+  }))
+}
+
 async function listableCatalog(): Promise<Catalog> {
   const payload = await payloadClient()
   const [brands, categories, products] = await Promise.all([
@@ -45,7 +59,7 @@ async function listableCatalog(): Promise<Catalog> {
       overrideAccess: false,
     }),
   ])
-  return { brands: brands.docs.map(toBrand), categories: categories.docs.map(toCategory), products: products.docs.map(toProduct) }
+  return { brands: brands.docs.map(toBrand), categories: categories.docs.map(toCategory), products: await withStock(products.docs.map(toProduct)) }
 }
 
 function matchesSearch(product: Product, brand: Brand | undefined, search: string): boolean {
@@ -154,7 +168,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   const payload = await payloadClient()
   const result = await payload.find({ collection: 'products', where: { and: [{ slug: { equals: slug } }, { _status: { equals: 'published' } }] }, limit: 1, depth: 1, overrideAccess: false })
   const doc = result.docs[0]
-  return doc ? toProduct(doc) : null
+  return doc ? ((await withStock([toProduct(doc)]))[0] ?? null) : null
 }
 
 /**
@@ -177,7 +191,7 @@ export async function getProductById(id: string, auth: AuthorizationContext): Pr
   const payload = await payloadClient()
   const result = await payload.find({ collection: 'products', where: { id: { equals: id } }, limit: 1, depth: 1, draft: true, overrideAccess: true })
   const doc = result.docs[0]
-  return doc ? toProduct(doc) : null
+  return doc ? (await withStock([toProduct(doc)]))[0] ?? null : null
 }
 
 /** Resolves SKUs to published products and their variants (unknown SKUs are omitted). */
@@ -192,7 +206,7 @@ export async function getVariantsBySku(skus: string[]): Promise<VariantLookup[]>
     depth: 1,
     overrideAccess: false,
   })
-  const products = result.docs.map(toProduct)
+  const products = await withStock(result.docs.map(toProduct))
   const brandIds = [...new Set(products.map((product: Product) => product.brandId))]
   const brands = brandIds.length > 0 ? (await payload.find({ collection: 'brands', where: { id: { in: brandIds } }, pagination: false, depth: 0 })).docs.map(toBrand) : []
   const results: VariantLookup[] = []
@@ -211,7 +225,7 @@ export async function getAllProducts(auth: AuthorizationContext): Promise<Produc
   assertAdminOrSystem(auth)
   const payload = await payloadClient()
   const result = await payload.find({ collection: 'products', pagination: false, depth: 1, draft: true, overrideAccess: true })
-  return result.docs.map(toProduct)
+  return withStock(result.docs.map(toProduct))
 }
 
 export async function getProductSitemapEntries(): Promise<{ slug: string; updatedAt: string }[]> {
