@@ -11,6 +11,7 @@ import { useListingFilters } from '@/hooks/useListingFilters'
 import { formatStorage } from '@/lib/catalog'
 import { describeColor } from '@/lib/hex'
 import { cn } from '@/lib/utils'
+import { AVAILABILITY_PARAM } from '@/schemas/listing'
 import type { Brand, Category, ProductFacets } from '@/types/catalog'
 
 type ListingFiltersProps = {
@@ -24,6 +25,12 @@ type ListingFiltersProps = {
   lockBrand: boolean
   lockCategory: boolean
 }
+
+/** "Elérhetőség": URL values from AVAILABILITY_PARAM; both checked = either one (OR). */
+const AVAILABILITY_OPTIONS: { value: string; label: string }[] = [
+  { value: AVAILABILITY_PARAM.preorder, label: 'Előrendelhető' },
+  { value: AVAILABILITY_PARAM.in_stock, label: 'Raktáron' },
+]
 
 /** Radix Select items cannot use an empty value. */
 const ALL: string = 'osszes'
@@ -207,6 +214,20 @@ export function ListingFilters(props: ListingFiltersProps): React.JSX.Element {
             </div>
           </fieldset>
         ) : null}
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">Elérhetőség</legend>
+          <div className="flex flex-wrap gap-2">
+            {AVAILABILITY_OPTIONS.map((option) => (
+              <label key={option.value} className="cursor-pointer">
+                <input type="checkbox" name="elerhetoseg" value={option.value} checked={state.availability.includes(option.value)} onChange={() => filters.toggleAvailability(option.value)} className="peer sr-only" />
+                <span className="inline-flex h-9 items-center rounded-full border px-3 text-sm transition-colors hover:border-ink peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+                  {option.label}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         <noscript>
           <Button type="submit" className="w-full">

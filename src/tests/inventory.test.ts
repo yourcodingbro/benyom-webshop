@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getAllProducts, getVariantsBySku, updateProduct } from '@/dto/products'
+import { getAllProducts, getProducts, getVariantsBySku, updateProduct } from '@/dto/products'
 import { effectiveOrderability } from '@/lib/catalog'
 import { maxOrderQuantity, splitByStock, stockBadgeFor } from '@/lib/inventory'
 import { importService } from '@/services/importService'
@@ -310,5 +310,78 @@ describe('database error diagnostics', () => {
     expect(JSON.stringify(chain)).not.toMatch(/a@b\.hu|select/)
     const timeout = describeErrorChain(Object.assign(new Error('Failed query: select 1'), { cause: new Error('timeout exceeded when trying to connect') }))
     expect(timeout[1]?.message).toBe('timeout exceeded when trying to connect')
+  })
+})
+
+describe('availability listing filter (Elérhetőség)', () => {
+  const IPHONE = 'prod-iphone-17'
+
+  /** Tracks every variant of the product with the given preorder permission (no stock yet). */
+  async function trackProduct(productId: string, allowPreorder: boolean): Promise<void> {
+    const product = (await getAllProducts(ADMIN)).find((item) => item.id === productId)
+    if (!product) throw new Error('product missing')
+    await updateProduct(productId, { variants: product.variants.map((variant: ProductVariant) => ({ ...variant, inventory: { ...variant.inventory, tracked: true, allowPreorder } })) }, ADMIN)
+  }
+
+  async function ids(availability: ('in_stock' | 'preorder')[], extra: Parameters<typeof getProducts>[0] = {}): Promise<string[]> {
+    return (await getProducts({ availability, pageSize: 48, ...extra })).items.map((product) => product.id).sort()
+  }
+
+  it('filters by in stock, preorderable, either (OR) or none, on the same variant as the other filters', async () => {
+    const all = await ids([])
+    expect(all.length).toBeGreaterThan(2)
+    // Untracked catalog: everything orderable is preorderable, nothing is in stock. Listed but unavailable products are excluded.
+    const preorderable = await ids(['preorder'])
+    const excluded = (await getProducts({ pageSize: 48 })).items.filter((product) => !preorderable.includes(product.id))
+    expect(excluded.length).toBeGreaterThan(0)
+    for (const product of excluded) expect(product.variants.every((variant: ProductVariant) => effectiveOrderability(product, variant) !== 'preorderable')).toBe(true)
+    expect(await ids(['in_stock'])).toEqual([])
+
+    // iPhone 17: stock-only (no preordering), one variant with free stock. Mixed product (Samsung A57): one variant in stock, preordering allowed.
+    await trackProduct(IPHONE, false)
+    await inventoryService.receiveStock({ sku: SKU, quantity: 2, reason: 'teszt' }, ADMIN)
+    const samsung = (await getVariantsBySku(['SAM-A57-128-01']))[0]?.product.id
+    if (!samsung) throw new Error('seed missing')
+    await track('SAM-A57-128-01', true, 1)
+
+    expect(await ids(['in_stock'])).toEqual([IPHONE, samsung].sort())
+    expect(await ids(['preorder'])).toEqual(preorderable.filter((id) => id !== IPHONE))
+    expect(await ids(['preorder', 'in_stock'])).toEqual(preorderable)
+
+    // Same variant: only the iPhone's in-stock variant has its color; a sibling color with no stock and no preordering matches nothing.
+    const [lookup] = await getVariantsBySku([SKU])
+    const sibling = lookup?.product.variants.find((variant: ProductVariant) => variant.attributes.colorHex !== lookup.variant.attributes.colorHex)
+    if (!lookup?.variant.attributes.colorHex || !sibling?.attributes.colorHex) throw new Error('seed colors missing')
+    expect(await ids(['in_stock'], { colors: [lookup.variant.attributes.colorHex] })).toContain(IPHONE)
+    expect(await ids(['in_stock', 'preorder'], { colors: [sibling.attributes.colorHex] })).not.toContain(IPHONE)
+    expect(await ids(['in_stock'], { storageGb: [512] })).not.toContain(IPHONE)
+
+    // Fully reserved stock: neither in stock nor (for a stock-only variant) preorderable.
+    expect((await orderService.placeOrder(await checkout(2))).ok).toBe(true)
+    expect(await ids(['in_stock'])).toEqual([samsung])
+    expect(await ids(['preorder', 'in_stock'])).not.toContain(IPHONE)
+
+    // Unavailable variants never count, whatever the stock.
+    await inventoryService.receiveStock({ sku: SKU, quantity: 1, reason: 'teszt' }, ADMIN)
+    await updateProduct(IPHONE, { orderability: 'temporarily_unavailable' }, ADMIN)
+    expect(await ids(['in_stock'])).toEqual([samsung])
+    await updateProduct(IPHONE, { orderability: 'preorderable' }, ADMIN)
+
+    // Filtering happens before pagination and totals.
+    const first = await getProducts({ availability: ['in_stock'], pageSize: 1, page: 1 })
+    const second = await getProducts({ availability: ['in_stock'], pageSize: 1, page: 2 })
+    expect([first.totalItems, first.totalPages, second.totalItems, first.items.length, second.items.length]).toEqual([2, 2, 2, 1, 1])
+    expect([first.items[0]?.id, second.items[0]?.id].sort()).toEqual([IPHONE, samsung].sort())
+    const both = await getProducts({ availability: ['preorder', 'in_stock'], pageSize: 5 })
+    expect(both.totalItems).toBe(preorderable.length)
+  })
+
+  it('reads and writes the URL parameter, including earlier in-stock links', async () => {
+    const { listingQueryToParams, parseListingParams } = await import('@/schemas/listing')
+    expect(parseListingParams({ elerhetoseg: 'raktaron,elorendelheto' }).availability).toEqual(['preorder', 'in_stock'])
+    expect(parseListingParams({ elerhetoseg: 'raktaron,ismeretlen' }).availability).toEqual(['in_stock'])
+    expect(parseListingParams({ raktaron: '1' }).availability).toEqual(['in_stock'])
+    expect(parseListingParams({}).availability).toBeUndefined()
+    expect(listingQueryToParams({ availability: ['in_stock', 'preorder'], page: 3 }).toString()).toBe('elerhetoseg=elorendelheto%2Craktaron&oldal=3')
   })
 })

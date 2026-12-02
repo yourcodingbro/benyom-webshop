@@ -25,6 +25,7 @@ import * as migration_20261127_172209_process_heading_group from './20261127_172
 import * as migration_20261127_172226_remove_old_process_heading from './20261127_172226_remove_old_process_heading';
 import * as migration_20261201_154734_inventory from './20261201_154734_inventory';
 import * as migration_20261201_174204_variant_initial_stock from './20261201_174204_variant_initial_stock';
+import * as migration_20261202_160000_remove_test_stock_lap_dell_512_02 from './20261202_160000_remove_test_stock_lap_dell_512_02';
 
 export const migrations = [
   {
@@ -161,5 +162,10 @@ export const migrations = [
     up: migration_20261201_174204_variant_initial_stock.up,
     down: migration_20261201_174204_variant_initial_stock.down,
     name: '20261201_174204_variant_initial_stock'
+  },
+  {
+    up: migration_20261202_160000_remove_test_stock_lap_dell_512_02.up,
+    down: migration_20261202_160000_remove_test_stock_lap_dell_512_02.down,
+    name: '20261202_160000_remove_test_stock_lap_dell_512_02',
   },
 ];

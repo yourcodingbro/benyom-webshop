@@ -402,7 +402,7 @@ export interface Product {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Változatonkénti készlet: fizikai, rendelésekhez foglalt és szabad (elérhető) mennyiség. Szűrhető pl. „Elérhető = 0” vagy „Követett” szerint. Beérkeztetés és korrekció a tételen vagy a termék változatánál, kötelező indoklással.
+ * Változatonkénti készlet: fizikai, rendelésekhez foglalt és szabad (elérhető) mennyiség. Szűrhető pl. „Elérhető = 0” vagy „Követett” szerint. Beszerzés és korrekció a tételen vagy a termék változatánál, kötelező indoklással.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "inventory-items".
@@ -437,7 +437,7 @@ export interface InventoryItem {
   createdAt: string;
 }
 /**
- * Csak olvasható, nem törölhető napló: minden beérkeztetés, korrekció, import, foglalás, feloldás és kiadás.
+ * Csak olvasható, nem törölhető napló: minden beszerzés, korrekció, import, foglalás, feloldás és kiadás.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "inventory-movements".

@@ -106,6 +106,9 @@ export type Product = {
 export type ProductInput = Omit<Product, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 export type ProductUpdate = Partial<Omit<Product, 'id' | 'createdAt' | 'updatedAt'>>
 
+/** in_stock: purchasable with free stock · preorder: purchasable as a preorder (whatever the stock). */
+export type Availability = 'in_stock' | 'preorder'
+
 export type ProductSort = 'featured' | 'price_asc' | 'price_desc' | 'name_asc' | 'newest'
 
 export type ProductQuery = {
@@ -116,6 +119,11 @@ export type ProductQuery = {
   storageGb?: number[]
   minPrice?: number
   maxPrice?: number
+  /**
+   * "Elérhetőség": products with a variant that is in stock and/or preorderable (OR between the two), the
+   * same variant that matches the other variant filters. Empty or absent: no restriction.
+   */
+  availability?: Availability[]
   sort?: ProductSort
   page?: number
   /** Defaults to the desktop listing size. */

@@ -190,7 +190,7 @@ export function InventoryPanel(props: InventoryPanelProps): React.JSX.Element {
             </button>
           </div>
           <div style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
-            <label htmlFor={ids.quantity}>{kind === 'receive' ? 'Beérkezett mennyiség (db)' : 'Megszámolt fizikai készlet (db)'}</label>
+            <label htmlFor={ids.quantity}>{kind === 'receive' ? 'Beszerzett mennyiség (db)' : 'Megszámolt fizikai készlet (db)'}</label>
             <input id={ids.quantity} type="number" inputMode="numeric" min={kind === 'receive' ? 1 : stock.levels.reserved} step={1} value={amount} onChange={(event) => setAmount(event.target.value)} onKeyDown={onEnter} disabled={pending !== null} aria-describedby={ids.help} />
             <label htmlFor={ids.reason}>Indoklás (kötelező)</label>
             <input id={ids.reason} type="text" maxLength={500} value={reason} placeholder={kind === 'receive' ? 'pl. szállítólevél száma' : 'pl. havi leltár, sérült darab'} onChange={(event) => setReason(event.target.value)} onKeyDown={onEnter} disabled={pending !== null} />

@@ -24,8 +24,8 @@ const serverEnvSchema = z.object({
   DATABASE_URL: postgresUrl,
   /** Migrations and the import script: direct connection or session pooler (port 5432). Falls back to DATABASE_URL. */
   DATABASE_MIGRATION_URL: optional(postgresUrl),
-  // Every admin save needs two at once (its transaction + Payload's document-lock check), so 5 ran dry under parallel admin requests.
-  DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(20).default(10),
+  // At least 2: an admin save holds its transaction connection while Payload's lock check uses a second one.
+  DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(20).default(5),
   PAYLOAD_SECRET: z.string().min(32, 'PAYLOAD_SECRET legalább 32 karakter legyen.'),
   APP_SIGNING_SECRET: z.string().min(32, 'APP_SIGNING_SECRET legalább 32 karakter legyen.'),
   /** Supabase project URL, e.g. https://<project-ref>.supabase.co (public object URLs are built from it). */

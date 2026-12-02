@@ -1,9 +1,12 @@
 import { normalizeHexColor } from '@/lib/hex'
-import type { ProductQuery, ProductSort } from '@/types/catalog'
+import type { Availability, ProductQuery, ProductSort } from '@/types/catalog'
 
 export type SearchParamsRecord = Record<string, string | string[] | undefined>
 
 const SORTS: readonly ProductSort[] = ['featured', 'price_asc', 'price_desc', 'name_asc', 'newest']
+
+/** URL values of the "Elérhetőség" filter (`elerhetoseg=elorendelheto,raktaron`). */
+export const AVAILABILITY_PARAM: Record<Availability, string> = { preorder: 'elorendelheto', in_stock: 'raktaron' }
 
 function list(value: string | string[] | undefined): string[] {
   if (value === undefined) return []
@@ -15,6 +18,14 @@ function positiveInt(value: string | string[] | undefined): number | undefined {
   if (!raw) return undefined
   const parsed = Number(raw)
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined
+}
+
+/** Known availability values in a fixed order; `raktaron=1` (earlier in-stock-only links) still means "Raktáron". */
+function parseAvailability(params: SearchParamsRecord): Availability[] | undefined {
+  const values = list(params.elerhetoseg)
+  const legacy = (Array.isArray(params.raktaron) ? params.raktaron[0] : params.raktaron) === '1'
+  const selected = (['preorder', 'in_stock'] as const).filter((value: Availability) => values.includes(AVAILABILITY_PARAM[value]) || (value === 'in_stock' && legacy))
+  return selected.length > 0 ? selected : undefined
 }
 
 /**
@@ -42,6 +53,7 @@ export function parseListingParams(params: SearchParamsRecord): ProductQuery {
     storageGb: storageGb.length > 0 ? storageGb : undefined,
     minPrice: positiveInt(params.ar_min),
     maxPrice: positiveInt(params.ar_max),
+    availability: parseAvailability(params),
     sort,
     page: Math.max(1, positiveInt(params.oldal) ?? 1),
   }
@@ -57,6 +69,8 @@ export function listingQueryToParams(query: ProductQuery, omit: ReadonlyArray<'b
   if (query.storageGb?.length) params.set('tarhely', query.storageGb.join(','))
   if (query.minPrice !== undefined) params.set('ar_min', String(query.minPrice))
   if (query.maxPrice !== undefined) params.set('ar_max', String(query.maxPrice))
+  const availability = (['preorder', 'in_stock'] as const).filter((value: Availability) => query.availability?.includes(value))
+  if (availability.length > 0) params.set('elerhetoseg', availability.map((value: Availability) => AVAILABILITY_PARAM[value]).join(','))
   if (query.sort && query.sort !== 'featured') params.set('rendezes', query.sort)
   if (query.page && query.page > 1) params.set('oldal', String(query.page))
   return params

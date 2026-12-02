@@ -33,6 +33,7 @@ Code: `collections/utils/inventory.ts` (locked primitives, used by the Orders/Pr
 - When the quantity exceeds the free stock (and preordering is allowed), the card, the product page and the cart show the split before submission: "*x* db raktárról (azonnal átvehető), *y* db előrendelésre". The procurement estimate is shown for the preorder part.
 - Variants that may not be preordered cap the quantity selector at the free stock; the cart quote marks larger quantities `insufficient_stock`, and checkout refuses them.
 - The cart quote (`QuotedLine.stock`) is computed on the server; the browser never sends stock values.
+- **Elérhetőség filter** (last in the listing filters, desktop and mobile): checkboxes "Előrendelhető" and "Raktáron", URL `elerhetoseg=elorendelheto,raktaron` (earlier `raktaron=1` links mean "Raktáron"). "Raktáron": a variant is orderable and has free stock (`isPurchasableInStock`). "Előrendelhető": a variant is orderable and may be preordered whatever its stock, i.e. untracked or tracked with preordering beyond stock allowed (`isPreorderable`). Both checked = either (OR); none = no restriction. The same variant must also match color, storage and price; other filter groups combine with AND. Applied in the products DTO on the already loaded catalog (stock read once for all tracked SKUs), before sorting, pagination and totals.
 
 ## Order lifecycle
 
@@ -46,7 +47,7 @@ Code: `collections/utils/inventory.ts` (locked primitives, used by the Orders/Pr
 
 Each settlement happens exactly once: cancelled and completed are final, only `active` reservations are settled (row-locked), and each movement has a unique key (`release:<reservationId>`, `fulfil:<reservationId>`). The order history records *Készlet lefoglalva / feloldva / kiadva*; the order's *Előzmények* tab lists its reservations.
 
-**Preorder fulfilment**: preorder units are never reserved, so completing an order removes only the reserved units from stock. Goods procured for a preorder are handed over directly and never pass through the stock; stock cannot go negative and unreceived goods are never shown as available. If procured goods are booked in with *Beérkeztetés*, they become free stock for everyone (see limitations).
+**Preorder fulfilment**: preorder units are never reserved, so completing an order removes only the reserved units from stock. Goods procured for a preorder are handed over directly and never pass through the stock; stock cannot go negative and unreceived goods are never shown as available. If procured goods are booked in with *Beszerzés* ("Készlet bevételezése"), they become free stock for everyone (see limitations).
 
 Reservations do **not** expire on their own. The price-change response deadlines are separate rules: an expired or rejected offer cancels the order, and that cancellation releases its reservations.
 
@@ -56,7 +57,7 @@ Drafts never affect the shop's inventory; only the published product does.
 
 1. Switch *Készletkövetés* on for a new (or not yet tracked) variant and enter *Nyitókészlet (db)* (a non-negative whole number). No product id, variant id or earlier save is needed.
 2. Draft saves and autosaves only keep the value in the draft version: no inventory row, no movement, and the draft variant is not purchasable.
-3. **Publishing** books it in the publish transaction (`takeInitialStock` before change, `syncInventory` after change in `collections/Products.ts`): the SKU's inventory row is created, the quantity is booked as a *Beérkeztetés* movement "Nyitókészlet (a termék közzétételekor)" with the key `initial:<SKU>`, and the field is cleared in the published data. If the save fails, nothing is booked and the form keeps the entered value.
+3. **Publishing** books it in the publish transaction (`takeInitialStock` before change, `syncInventory` after change in `collections/Products.ts`): the SKU's inventory row is created, the quantity is booked as a *Beszerzés* movement "Nyitókészlet (a termék közzétételekor)" with the key `initial:<SKU>`, and the field is cleared in the published data. If the save fails, nothing is booked and the form keeps the entered value.
 4. Publishing again, or resending the old value, books nothing (the field is empty and the key exists). Once the SKU has any stock history, an initial quantity is refused with a message pointing to the stock actions.
 
 ## Admin
@@ -72,7 +73,11 @@ Optional columns `track_inventory` (`igen`/`nem`) and `stock_quantity` (counted 
 
 ## Troubleshooting: "Failed query … payload_locked_documents"
 
-Every admin save holds one pooled connection for its transaction, and Payload 3.91's document-lock check (`checkDocumentLockStatus`) reads the lock with a **second** connection. When the other connections are busy for `connectionTimeoutMillis` (10 s), the save fails with HTTP 500 and Drizzle reports the lock SELECT ("Failed query: select distinct "payload_locked_documents"… "brands_id" = $2 or …") caused by `timeout exceeded when trying to connect`: the SQL itself is valid and never reached PostgreSQL. Use `DATABASE_POOL_MAX` ≥ 10 (the default). The `afterError` hook (`collections/utils/diagnostics.ts`) logs the cause chain of every database failure as `[ADATBÁZIS HIBA]`: error class, SQLSTATE, table, column and constraint, without SQL text, parameters or `detail`.
+This came from a connection leak in the Postgres adapter, not from inventory code or the schema. See [deployment.md](deployment.md#database-connections).
+
+## Removing test stock (one-off data migration)
+
+`20261202_160000_remove_test_stock_lap_dell_512_02` undoes the test setup of variant LAP-DELL-512-02 (tracking on with an initial stock of 3, later switched off): it deletes that SKU's `initial:LAP-DELL-512-02` movement and its inventory row, and sets tracking off on the variant and on the version rows that had it on, so restoring a version cannot bring it back. It resolves everything from the SKU, checks that nothing else (other movements, reservations, stock, initial stock in versions) exists, aborts without changes otherwise, and is a no-op when already clean or on a database without the SKU. It is the only sanctioned exception to the append-only history: the trigger is off for that one DELETE inside the transaction. `down` is irreversible by design (deleted test history is not recreated). Apply with `npm run migrate`.
 
 ## Limitations
 

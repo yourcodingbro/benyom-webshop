@@ -15,7 +15,7 @@ All are server-side; see [.env.example](../.env.example) for placeholders and ex
 | `APP_ENV` | always | `development` · `test` · `preview` · `production` |
 | `DATABASE_URL` | always | Runtime. Vercel: Supabase **shared pooler, transaction mode, port 6543** (`postgres.<project-ref>` user), `sslmode=require` |
 | `DATABASE_MIGRATION_URL` | recommended | Migrations + import: **direct connection** (IPv6, 5432) or **shared pooler session mode** (IPv4, 5432). Falls back to `DATABASE_URL` |
-| `DATABASE_POOL_MAX` | no | Connections per instance (2–20, default 10). Each admin save needs two at once (its transaction and Payload's document-lock check); with too few, saves fail with "Failed query … payload_locked_documents" caused by a connection timeout (see [inventory.md](inventory.md#troubleshooting-failed-query--payload_locked_documents)) |
+| `DATABASE_POOL_MAX` | no | Connections per instance (2–20, default 5). An admin save uses two at once (its transaction and Payload's document-lock check). See [Database connections](#database-connections) |
 | `PAYLOAD_SECRET`, `APP_SIGNING_SECRET` | always | ≥ 32 random characters each |
 | `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_S3_ENDPOINT`, `SUPABASE_S3_REGION`, `SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY` | production (all or none elsewhere) | Without them media uploads are refused (503); there is no local-disk fallback |
 | `CRON_SECRET` | production | ≥ 16 characters; the GitHub Actions scheduler sends it as `Authorization: Bearer …`, so the repository secret of the same name must hold the same value ([Scheduler](#scheduler-github-actions)) |
@@ -28,7 +28,7 @@ Local secrets go in `.env.local` (git-ignored). `npm run dev`, `npm run migrate*
 
 ## Database connections
 
-- **Runtime** uses `DATABASE_URL`. Serverless functions open many short-lived connections, so Supabase recommends the transaction-mode pooler. The shared pooler does not support prepared statements in transaction mode; node-postgres (used by Payload's adapter) sends unnamed queries, so nothing is prepared across pooled transactions. Keep `DATABASE_POOL_MAX` moderate (default 10): every admin save needs two connections at once.
+- **Runtime** uses `DATABASE_URL`. Serverless functions open many short-lived connections, so Supabase recommends the transaction-mode pooler. The shared pooler does not support prepared statements in transaction mode; node-postgres (used by Payload's adapter) sends unnamed queries, so nothing is prepared across pooled transactions. Keep `DATABASE_POOL_MAX` low (default 5).
 - **Migrations and the initial import** set `PAYLOAD_DB_TARGET=migration` (in the npm scripts) and use `DATABASE_MIGRATION_URL`: a direct connection (IPv6 by default; IPv4 needs Supabase's add-on) or the session-mode pooler on port 5432 from IPv4-only networks.
 - Workflows that must be atomic (order changes with their audit entries and queued emails, proposal decisions, email job claims, import progress) run in explicit Payload transactions with `SELECT … FOR UPDATE` row locks through Payload's own adapter session (`src/dto/payload.ts`, `src/collections/utils/db.ts`). There is no parallel database client.
 

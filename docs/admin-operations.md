@@ -57,7 +57,7 @@ Manual create/edit with drafts and publishing. Validation is shared with the CSV
 ## Stock (*Készlet*, *Készletmozgások*, *Készletfoglalások*)
 
 - Switch tracking per variant in *Termékek → Változatok → Készlet* (*Készletkövetés*, *Előrendelés a készleten felül*) and save the product.
-- The stock panel (variant and *Készlet* item) shows physical, reserved and available stock separately. *Beérkeztetés* adds arrived units; *Korrekció* sets the counted physical quantity. Both need a reason, are recorded in the append-only *Készletmozgások* history (SKU, action, deltas, order reference, reason, admin, time) and cannot take physical stock below the active reservations. There is no editable quantity field.
+- The stock panel (variant and *Készlet* item) shows physical, reserved and available stock separately. *Beszerzés* ("Készlet bevételezése") adds arrived units; *Korrekció* sets the counted physical quantity. Both need a reason, are recorded in the append-only *Készletmozgások* history (SKU, action, deltas, order reference, reason, admin, time) and cannot take physical stock below the active reservations. There is no editable quantity field.
 - *Készlet* lists every tracked SKU; filter on *Elérhető*, *Foglalt*, *Követett* or search by SKU and product name.
 - Orders reserve in-stock units automatically; cancellation releases them and completion removes them from physical stock. Each order lists its reservations under *Előzmények*. Details: [inventory.md](inventory.md).
 

@@ -15,6 +15,8 @@ export type ListingFilterState = {
   storage: string[]
   minPrice: string
   maxPrice: string
+  /** "Elérhetőség" URL values: elorendelheto, raktaron. */
+  availability: string[]
 }
 
 type UseListingFiltersParams = {
@@ -29,6 +31,7 @@ type UseListingFiltersResult = {
   setCategory: (value: string) => void
   toggleColor: (value: string) => void
   toggleStorage: (value: string) => void
+  toggleAvailability: (value: string) => void
   setMinPrice: (value: string) => void
   setMaxPrice: (value: string) => void
   /** Clears every sidebar filter; search and sorting stay. */
@@ -38,9 +41,9 @@ type UseListingFiltersResult = {
   hasActiveFilters: boolean
 }
 
-const PARAM = { brand: 'marka', category: 'kategoria', colors: 'szin', storage: 'tarhely', minPrice: 'ar_min', maxPrice: 'ar_max' } as const
+const PARAM = { brand: 'marka', category: 'kategoria', colors: 'szin', storage: 'tarhely', minPrice: 'ar_min', maxPrice: 'ar_max', availability: 'elerhetoseg' } as const
 
-const EMPTY: ListingFilterState = { brand: '', category: '', colors: [], storage: [], minPrice: '', maxPrice: '' }
+const EMPTY: ListingFilterState = { brand: '', category: '', colors: [], storage: [], minPrice: '', maxPrice: '', availability: [] }
 
 function list(params: URLSearchParams, name: string): string[] {
   return params
@@ -57,6 +60,8 @@ function readState(params: URLSearchParams): ListingFilterState {
     storage: list(params, PARAM.storage),
     minPrice: params.get(PARAM.minPrice) ?? '',
     maxPrice: params.get(PARAM.maxPrice) ?? '',
+    // Earlier in-stock-only links (raktaron=1) show as the 'Raktáron' availability.
+    availability: [...new Set([...list(params, PARAM.availability), ...(params.get('raktaron') === '1' ? ['raktaron'] : [])])],
   }
 }
 
@@ -114,6 +119,9 @@ export function useListingFilters(params: UseListingFiltersParams): UseListingFi
           if (!params.lockCategory) setOrDelete(query, PARAM.category, next.category)
           setOrDelete(query, PARAM.colors, next.colors.join(','))
           setOrDelete(query, PARAM.storage, next.storage.join(','))
+          setOrDelete(query, PARAM.availability, next.availability.join(','))
+          // Earlier in-stock-only links (raktaron=1) are replaced by the availability parameter.
+          query.delete('raktaron')
           // An invalid range is never applied: the URL keeps the last valid one.
           if (price.ok) {
             setOrDelete(query, PARAM.minPrice, price.min === null ? '' : String(price.min))
@@ -166,6 +174,7 @@ export function useListingFilters(params: UseListingFiltersParams): UseListingFi
     (!params.lockCategory && state.category !== '') ||
     state.colors.length > 0 ||
     state.storage.length > 0 ||
+    state.availability.length > 0 ||
     state.minPrice.trim() !== '' ||
     state.maxPrice.trim() !== ''
 
@@ -175,6 +184,7 @@ export function useListingFilters(params: UseListingFiltersParams): UseListingFi
     setCategory: (value: string) => select((current) => ({ ...current, category: value })),
     toggleColor: (value: string) => select((current) => ({ ...current, colors: toggle(current.colors, value) })),
     toggleStorage: (value: string) => select((current) => ({ ...current, storage: toggle(current.storage, value) })),
+    toggleAvailability: (value: string) => select((current) => ({ ...current, availability: toggle(current.availability, value) })),
     setMinPrice: (value: string) => typePrice('minPrice', value),
     setMaxPrice: (value: string) => typePrice('maxPrice', value),
     clear: () => select((current) => ({ ...EMPTY, brand: params.lockBrand ? current.brand : '', category: params.lockCategory ? current.category : '' })),

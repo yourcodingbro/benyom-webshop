@@ -1,4 +1,5 @@
-import type { ProductVariant } from '@/types/catalog'
+import { effectiveOrderability } from '@/lib/catalog'
+import type { Availability, Product, ProductVariant } from '@/types/catalog'
 
 /*
  * Stock rules shared by the storefront, the cart quote and checkout. Pure and browser-safe: they work
@@ -21,6 +22,22 @@ export function splitByStock(variant: ProductVariant, quantity: number): { inSto
 export function maxOrderQuantity(variant: ProductVariant, lineLimit: number): number {
   const { tracked, allowPreorder, available } = variant.inventory
   return tracked && !allowPreorder ? Math.max(Math.min(lineLimit, available), 0) : lineLimit
+}
+
+/** Purchasable now from free stock ("Raktáron"). */
+export function isPurchasableInStock(product: Product, variant: ProductVariant): boolean {
+  return effectiveOrderability(product, variant) === 'preorderable' && isInStock(variant)
+}
+
+/** Purchasable as a preorder, whatever the current stock ("Előrendelhető"): untracked, or tracked with preordering beyond stock allowed. */
+export function isPreorderable(product: Product, variant: ProductVariant): boolean {
+  return effectiveOrderability(product, variant) === 'preorderable' && (!variant.inventory.tracked || variant.inventory.allowPreorder)
+}
+
+/** The "Elérhetőség" filter for one variant: any selected availability holds (OR); nothing selected = no restriction. */
+export function matchesAvailability(product: Product, variant: ProductVariant, selected: readonly Availability[] | undefined): boolean {
+  if (!selected?.length) return true
+  return (selected.includes('in_stock') && isPurchasableInStock(product, variant)) || (selected.includes('preorder') && isPreorderable(product, variant))
 }
 
 export type StockBadge = 'in_stock' | 'some_in_stock' | null

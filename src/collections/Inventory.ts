@@ -6,7 +6,7 @@ import { NAV_GROUPS } from '@/collections/utils/nav-groups'
 import type { InventoryAction, ReservationStatus } from '@/types/inventory'
 
 export const INVENTORY_ACTION_LABELS: Record<InventoryAction, string> = {
-  receive: 'Beérkeztetés',
+  receive: 'Beszerzés',
   correction: 'Korrekció',
   import: 'CSV-import',
   reserve: 'Foglalás (rendelés)',
@@ -25,7 +25,7 @@ const quantityField = (name: string, label: string, description: string) =>
 
 /**
  * Stock per sellable variant (SKU). Read-only for every API: quantities change only through the
- * inventory service (Beérkeztetés / Korrekció in the variant editor, CSV import, order lifecycle), which
+ * inventory service (Beszerzés / Korrekció in the variant editor, CSV import, order lifecycle), which
  * locks the row and records a movement. Rows are created when a variant's tracking is switched on.
  * Database CHECKs keep physical ≥ reserved ≥ 0 and available = physical − reserved.
  */
@@ -38,7 +38,7 @@ export const InventoryItems: CollectionConfig = {
     defaultColumns: ['sku', 'productName', 'physical', 'reserved', 'available', 'tracked', 'updatedAt'],
     listSearchableFields: ['sku', 'productName'],
     description:
-      'Változatonkénti készlet: fizikai, rendelésekhez foglalt és szabad (elérhető) mennyiség. Szűrhető pl. „Elérhető = 0” vagy „Követett” szerint. Beérkeztetés és korrekció a tételen vagy a termék változatánál, kötelező indoklással.',
+      'Változatonkénti készlet: fizikai, rendelésekhez foglalt és szabad (elérhető) mennyiség. Szűrhető pl. „Elérhető = 0” vagy „Követett” szerint. Beszerzés és korrekció a tételen vagy a termék változatánál, kötelező indoklással.',
   },
   access: { read: adminOnly, create: serverOnly, update: serverOnly, delete: serverOnly },
   defaultSort: 'sku',
@@ -105,7 +105,7 @@ export const InventoryMovements: CollectionConfig = {
     useAsTitle: 'sku',
     defaultColumns: ['at', 'sku', 'action', 'physicalDelta', 'reservedDelta', 'physicalAfter', 'reservedAfter', 'orderReference', 'reason', 'actorLabel'],
     listSearchableFields: ['sku', 'orderReference', 'reason'],
-    description: 'Csak olvasható, nem törölhető napló: minden beérkeztetés, korrekció, import, foglalás, feloldás és kiadás.',
+    description: 'Csak olvasható, nem törölhető napló: minden beszerzés, korrekció, import, foglalás, feloldás és kiadás.',
   },
   access: { read: adminOnly, create: serverOnly, update: serverOnly, delete: serverOnly },
   defaultSort: '-at',

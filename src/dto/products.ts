@@ -7,6 +7,7 @@ import { isUniqueViolation, payloadClient, relationId } from '@/dto/payload'
 import { assertAdminOrSystem } from '@/lib/authorization'
 import type { Product as ProductDoc } from '@/payload-types'
 import { priceRange, searchKey } from '@/lib/catalog'
+import { matchesAvailability } from '@/lib/inventory'
 import { AppError } from '@/lib/errors'
 import type { AuthorizationContext } from '@/types/auth'
 import type {
@@ -72,7 +73,9 @@ function matchesSearch(product: Product, brand: Brand | undefined, search: strin
     .every((token: string) => haystack.includes(token))
 }
 
-function variantMatches(variant: ProductVariant, query: ProductQuery): boolean {
+/** All variant-level filters must hold for the same variant (e.g. the in-stock one must also have the chosen color). */
+function variantMatches(product: Product, variant: ProductVariant, query: ProductQuery): boolean {
+  if (!matchesAvailability(product, variant, query.availability)) return false
   if (query.colors?.length && (!variant.attributes.colorHex || !query.colors.includes(variant.attributes.colorHex))) return false
   if (query.storageGb?.length && (variant.attributes.storageGb === null || !query.storageGb.includes(variant.attributes.storageGb))) return false
   if (query.minPrice !== undefined && variant.price < query.minPrice) return false
@@ -142,7 +145,7 @@ export async function getProducts(query: ProductQuery = {}): Promise<ProductList
   const base = baseProducts(await listableCatalog(), query)
   if (!base) return { items: [], page: 1, pageSize, totalItems: 0, totalPages: 0, facets: buildFacets([]) }
 
-  const filtered = base.filter((product: Product) => product.variants.some((variant: ProductVariant) => variantMatches(variant, query)))
+  const filtered = base.filter((product: Product) => product.variants.some((variant: ProductVariant) => variantMatches(product, variant, query)))
   // The default ("Kiemelt") is applied here too, so every caller gets the same order, not only the UI.
   const sorted = sortProducts(filtered, query.sort ?? DEFAULT_PRODUCT_SORT)
   const totalPages = Math.ceil(sorted.length / pageSize)
