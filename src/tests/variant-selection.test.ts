@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { getPopularBrands } from '@/dto/brands'
 import { getPopularCategories } from '@/dto/categories'
 import { getProductBySlug } from '@/dto/products'
-import { applyChoice, missingDimensions, optionStates, resolveVariant, selectableDimensions } from '@/lib/variant-selection'
+import { applyChoice, defaultVariant, missingDimensions, optionStates, resolveVariant, selectableDimensions } from '@/lib/variant-selection'
 import { resetWorld } from '@/tests/helpers'
 import type { Product } from '@/types/catalog'
 
@@ -64,5 +64,31 @@ describe('variant selection', () => {
     const airpods = await product('airpods-pro-3')
     expect(selectableDimensions(airpods)).toEqual([])
     expect(resolveVariant(airpods, {})?.sku).toBe('APL-APP3-STD-01')
+  })
+
+  it('explicit mode (product cards): nothing is preselected, even a single option must be chosen', async () => {
+    const airpods = await product('airpods-pro-3')
+    const [dimension] = selectableDimensions(airpods, true)
+    expect(dimension).toBeDefined()
+    if (!dimension) return
+    expect(resolveVariant(airpods, {}, true)).toBeNull()
+    expect(missingDimensions(airpods, {}, true)).toEqual([dimension])
+    const value = optionStates(airpods, {}, dimension)[0]?.value
+    if (value === undefined) throw new Error('no option')
+    expect(resolveVariant(airpods, applyChoice(airpods, {}, dimension, value, false, true), true)?.sku).toBe('APL-APP3-STD-01')
+    // Varying products are unchanged by explicit mode.
+    const iphone = await product('iphone-17-pro')
+    expect(selectableDimensions(iphone, true)).toEqual(selectableDimensions(iphone))
+  })
+
+  it('product page default: the first purchasable variant in order, else the first one', async () => {
+    const iphone = await product('iphone-17-pro')
+    const [first, second] = iphone.variants
+    if (!first || !second) throw new Error('seed variants missing')
+    expect(defaultVariant(iphone)?.sku).toBe(first.sku)
+    const firstUnavailable = { ...iphone, variants: [{ ...first, orderability: 'temporarily_unavailable' as const }, ...iphone.variants.slice(1)] }
+    expect(defaultVariant(firstUnavailable)?.sku).toBe(second.sku)
+    const noneAvailable = { ...iphone, orderability: 'temporarily_unavailable' as const }
+    expect(defaultVariant(noneAvailable)?.sku).toBe(first.sku)
   })
 })

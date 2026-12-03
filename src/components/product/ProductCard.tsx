@@ -44,7 +44,8 @@ function overallOrderability(product: Product): Orderability {
 export function ProductCard(props: ProductCardProps): React.JSX.Element {
   const { product } = props
   const cart = useCart()
-  const variants = useVariantSelection({ product, initialSku: null, autoComplete: false })
+  // Nothing preselected: the customer chooses every option (even a single one) before adding to the cart.
+  const variants = useVariantSelection({ product, initial: 'explicit', autoComplete: false })
   const [adding, setAdding] = useState<boolean>(false)
   const [quantity, setQuantity] = useState<number | null>(1)
   const [feedback, setFeedback] = useState<Feedback>(null)
@@ -85,7 +86,7 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
 
   return (
     <article className={`group relative rounded-xl border bg-card p-3 transition-shadow duration-200 hover:shadow-lg focus-within:shadow-lg ${PRODUCT_CARD_CELL}`}>
-      <div style={row('image')}>
+      <div className="relative" style={row('image')}>
         <ProductPicture
           src={variants.image?.url ?? null}
           alt={variants.image?.alt ?? product.name}
@@ -93,6 +94,7 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
           priority={props.priority}
           className="transition-transform duration-300 group-hover:scale-[1.01]"
         />
+        <AvailabilityBadges product={product} selected={selected} />
       </div>
         <p className="mt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase" style={row('brand')}>{props.brandName}</p>
         <h3 className="mt-2 text-base leading-snug font-semibold" style={row('title')}>
@@ -111,7 +113,6 @@ export function ProductCard(props: ProductCardProps): React.JSX.Element {
               {price.min !== price.max ? <span className="text-sm font-normal text-muted-foreground">-tól</span> : null}
             </p>
           ) : null}
-          <AvailabilityBadges product={product} selected={selected} />
         </div>
 
         {/* z-10 lifts the controls above the stretched link overlay. Each variant dimension has its own card row. */}

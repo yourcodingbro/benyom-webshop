@@ -25,11 +25,25 @@ function isOrderable(product: Product, variant: ProductVariant): boolean {
   return effectiveOrderability(product, variant) === 'preorderable'
 }
 
+/** The product page's starting variant: the first purchasable one in the variant order, else the first one. */
+export function defaultVariant(product: Product): ProductVariant | undefined {
+  return product.variants.find((variant: ProductVariant) => isOrderable(product, variant)) ?? product.variants[0]
+}
+
 /**
  * Dimensions the customer must choose: those with more than one value, minus any that the
  * remaining ones fully determine (e.g. RAM fixed by storage), checked from the least important.
+ * `explicit` (product cards): when nothing varies (e.g. a single variant), the first dimension with a
+ * value is still offered, so the customer always makes a choice before adding to the cart.
  */
-export function selectableDimensions(product: Product): VariantDimension[] {
+export function selectableDimensions(product: Product, explicit: boolean = false): VariantDimension[] {
+  const varying = varyingDimensions(product)
+  if (!explicit || varying.length > 0) return varying
+  const present = DIMENSIONS.find((dimension: VariantDimension) => product.variants.some((variant) => valueOf(variant.attributes, dimension) !== null))
+  return present ? [present] : []
+}
+
+function varyingDimensions(product: Product): VariantDimension[] {
   const varying = DIMENSIONS.filter((dimension: VariantDimension) => new Set(product.variants.map((variant) => valueOf(variant.attributes, dimension))).size > 1)
   for (const dimension of [...varying].reverse()) {
     const others = varying.filter((other: VariantDimension) => other !== dimension)
@@ -53,13 +67,13 @@ export function matchingVariants(product: Product, selection: VariantSelection):
   )
 }
 
-export function missingDimensions(product: Product, selection: VariantSelection): VariantDimension[] {
-  return selectableDimensions(product).filter((dimension: VariantDimension) => selection[dimension] === undefined)
+export function missingDimensions(product: Product, selection: VariantSelection, explicit: boolean = false): VariantDimension[] {
+  return selectableDimensions(product, explicit).filter((dimension: VariantDimension) => selection[dimension] === undefined)
 }
 
 /** The exact variant, or null until every selectable dimension is chosen. Never guesses. */
-export function resolveVariant(product: Product, selection: VariantSelection): ProductVariant | null {
-  if (missingDimensions(product, selection).length > 0) return null
+export function resolveVariant(product: Product, selection: VariantSelection, explicit: boolean = false): ProductVariant | null {
+  if (missingDimensions(product, selection, explicit).length > 0) return null
   return matchingVariants(product, selection)[0] ?? null
 }
 
@@ -85,9 +99,9 @@ export function optionStates(product: Product, selection: VariantSelection, dime
  * longer combine with the new value are dropped. With `autoComplete` (product page) the
  * remaining dimensions are filled from the closest existing variant, preferring orderable ones.
  */
-export function applyChoice(product: Product, selection: VariantSelection, dimension: VariantDimension, value: DimensionValue, autoComplete: boolean): VariantSelection {
+export function applyChoice(product: Product, selection: VariantSelection, dimension: VariantDimension, value: DimensionValue, autoComplete: boolean, explicit: boolean = false): VariantSelection {
   const next: VariantSelection = { [dimension]: value }
-  for (const other of selectableDimensions(product)) {
+  for (const other of selectableDimensions(product, explicit)) {
     const previous = selection[other]
     if (other === dimension || previous === undefined) continue
     if (matchingVariants(product, { ...next, [other]: previous }).length > 0) next[other] = previous
