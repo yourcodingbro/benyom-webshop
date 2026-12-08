@@ -24,9 +24,45 @@ import {
   maxOrderQuantity,
   splitByStock,
 } from "@/lib/inventory";
+import { cn } from "@/lib/utils";
 import type { VariantDimension } from "@/lib/variant-selection";
-import type { Product } from "@/types/catalog";
+import type { Product, ProductVariant } from "@/types/catalog";
 import { Skeleton } from "@/components/shadcn/skeleton";
+
+type StableSlotProps = {
+  /** Every text this slot can show for any variant of the product (and quantity); the tallest sets the height. */
+  candidates: React.ReactNode[];
+  children: React.ReactNode;
+  className?: string;
+};
+
+/**
+ * Variant-dependent text in a fixed slot: all candidates share one grid cell, invisible, so the slot is as tall as the
+ * longest of them at the current width (wrapping included) and switching variants never moves what follows. Nothing
+ * is clipped. Collapses entirely when no variant of the product ever shows this text.
+ */
+function StableSlot(props: StableSlotProps): React.JSX.Element | null {
+  const candidates = props.candidates.filter(
+    (candidate: React.ReactNode) => candidate !== null && candidate !== ""
+  );
+
+  if (candidates.length === 0 && !props.children) return null;
+
+  return (
+    <div className={cn("grid", props.className)}>
+      {candidates.map((candidate: React.ReactNode, index: number) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1"
+        >
+          {candidate}
+        </div>
+      ))}
+      <div className="col-start-1 row-start-1">{props.children}</div>
+    </div>
+  );
+}
 
 type ProductConfiguratorProps = {
   product: Product;
@@ -60,12 +96,80 @@ export function ProductConfigurator(
   if (!selected) return <p>Ehhez a termékhez nincs rendelhető változat.</p>;
   const orderability = effectiveOrderability(product, selected);
   const image = variants.image;
-  const estimate = selected.procurementEstimate ?? product.procurementEstimate;
   const inStock = orderability === "preorderable" && isInStock(selected);
   const maxQuantity = maxOrderQuantity(selected, cart.limits.maxLineQuantity);
   // Procurement applies to the preorder part only; a fully in-stock quantity needs none.
   const preorderUnits = splitByStock(selected, quantity ?? 1).preorder;
-  const split = stockSplitText(selected, quantity);
+
+  /*
+   * Variant-dependent texts, built per variant so the visible text and the space reserved for every other variant
+   * (StableSlot candidates) always match.
+   */
+  const variantInStock = (variant: ProductVariant): boolean =>
+    effectiveOrderability(product, variant) === "preorderable" &&
+    isInStock(variant);
+
+  const metaLine = (variant: ProductVariant): string =>
+    `${describeAttributes(variant.attributes)} · Cikkszám: ${variant.sku}`;
+
+  const priceNote = (variantIsInStock: boolean): React.ReactNode => (
+    <p className="text-sm text-muted-foreground">
+      Bruttó ár. {variantIsInStock ? "" : "Előrendelés – "}fizetés személyes
+      átvételkor vagy kiszállításkor.
+    </p>
+  );
+
+  const stockLine = (variant: ProductVariant): React.ReactNode =>
+    variantInStock(variant) ? (
+      <p className="text-sm">
+        <strong>Raktáron: {variant.inventory.available} db.</strong>{" "}
+        {IN_STOCK_NOTE}
+      </p>
+    ) : null;
+
+  const estimateLine = (
+    variant: ProductVariant,
+    hasPreorderUnits: boolean
+  ): React.ReactNode => {
+    const estimate = variant.procurementEstimate ?? product.procurementEstimate;
+    if (
+      !estimate ||
+      effectiveOrderability(product, variant) !== "preorderable" ||
+      !hasPreorderUnits
+    )
+      return null;
+    return (
+      <p className="text-sm">
+        Várható beszerzési idő
+        {variantInStock(variant) ? " az előrendelt darabokra" : ""}:{" "}
+        <strong>
+          {estimate.minDays}–{estimate.maxDays} munkanap
+        </strong>{" "}
+        (becslés, nem garantált).
+      </p>
+    );
+  };
+
+  const splitLine = (
+    variant: ProductVariant,
+    lineQuantity: number | null
+  ): string | null => {
+    const split = stockSplitText(variant, lineQuantity);
+    if (!split) return null;
+    const max = maxOrderQuantity(variant, cart.limits.maxLineQuantity);
+    return max < cart.limits.maxLineQuantity
+      ? `${split} Ebből a változatból legfeljebb ${max} db rendelhető.`
+      : split;
+  };
+
+  const all = product.variants;
+  // Widest split texts: everything from stock, and the most that can be ordered (stock + preorder).
+  const splitCandidates = all.flatMap((variant: ProductVariant) => [
+    splitLine(variant, variant.inventory.available),
+    splitLine(variant, maxOrderQuantity(variant, cart.limits.maxLineQuantity)),
+  ]);
+
+  const split = splitLine(selected, quantity);
 
   const choose = (
     dimension: VariantDimension,
@@ -132,24 +236,28 @@ export function ProductConfigurator(
 
       <div>
         <h1 className="text-3xl font-bold sm:text-4xl">{product.name}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {describeAttributes(selected.attributes)} · Cikkszám: {selected.sku}
-        </p>
+        <StableSlot
+          className="mt-1 text-sm text-muted-foreground"
+          candidates={all.map((variant: ProductVariant) => (
+            <p key={variant.sku}>{metaLine(variant)}</p>
+          ))}
+        >
+          <p>{metaLine(selected)}</p>
+        </StableSlot>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p className="text-3xl font-bold text-ink">
             {formatHuf(selected.price)}
           </p>
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Bruttó ár. {inStock ? "" : "Előrendelés – "}fizetés személyes
-          átvételkor vagy kiszállításkor.
-        </p>
-        {inStock ? (
-          <p className="mt-2 text-sm">
-            <strong>Raktáron: {selected.inventory.available} db.</strong>{" "}
-            {IN_STOCK_NOTE}
-          </p>
-        ) : null}
+        <StableSlot
+          className="mt-1"
+          candidates={[priceNote(true), priceNote(false)]}
+        >
+          {priceNote(inStock)}
+        </StableSlot>
+        <StableSlot className="mt-2" candidates={all.map(stockLine)}>
+          {stockLine(selected)}
+        </StableSlot>
 
         <div className="mt-6">
           <VariantOptions
@@ -159,15 +267,14 @@ export function ProductConfigurator(
           />
         </div>
 
-        {estimate && orderability === "preorderable" && preorderUnits > 0 ? (
-          <p className="mt-5 text-sm">
-            Várható beszerzési idő{inStock ? " az előrendelt darabokra" : ""}:{" "}
-            <strong>
-              {estimate.minDays}–{estimate.maxDays} munkanap
-            </strong>{" "}
-            (becslés, nem garantált).
-          </p>
-        ) : null}
+        <StableSlot
+          className="mt-5"
+          candidates={all.map((variant: ProductVariant) =>
+            estimateLine(variant, true)
+          )}
+        >
+          {estimateLine(selected, preorderUnits > 0)}
+        </StableSlot>
 
         <div className="mt-6 flex flex-wrap items-end gap-3">
           <div>
@@ -199,14 +306,15 @@ export function ProductConfigurator(
                   : "Kosárba"}
           </Button>
         </div>
-        {split ? (
-          <p className="mt-2 text-sm" aria-live="polite">
-            {split}
-            {maxQuantity < cart.limits.maxLineQuantity
-              ? ` Ebből a változatból legfeljebb ${maxQuantity} db rendelhető.`
-              : ""}
-          </p>
-        ) : null}
+        <StableSlot
+          className="mt-2 text-sm"
+          candidates={splitCandidates.map(
+            (text: string | null, index: number) =>
+              text ? <p key={index}>{text}</p> : null
+          )}
+        >
+          <p aria-live="polite">{split}</p>
+        </StableSlot>
         <p
           className={
             message?.kind === "error"
