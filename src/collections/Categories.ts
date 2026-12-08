@@ -4,6 +4,9 @@ import { adminOnly, publicRead } from '@/collections/utils/access'
 import { autoSlugAndId } from '@/collections/hooks/taxonomyHooks'
 import { seoGroup, slugField, stableIdField } from '@/collections/utils/fields'
 import { NAV_GROUPS } from '@/collections/utils/nav-groups'
+import { STOREFRONT_TAGS, storefrontInvalidationHooks } from '@/lib/storefront-cache'
+
+const invalidateCatalog = storefrontInvalidationHooks(STOREFRONT_TAGS.catalog)
 
 /** Categories are brand-independent; brand navigation is derived from products. */
 export const Categories: CollectionConfig = {
@@ -24,5 +27,5 @@ export const Categories: CollectionConfig = {
     { name: 'sortOrder', label: 'Sorrend (régi)', type: 'number', defaultValue: 100, admin: { hidden: true } },
     { name: 'popularityRank', label: 'Népszerűségi sorrend (régi)', type: 'number', required: true, defaultValue: 100, min: 1, admin: { hidden: true } },
   ],
-  hooks: { beforeValidate: [autoSlugAndId('categories', 'cat')] },
+  hooks: { beforeValidate: [autoSlugAndId('categories', 'cat')], afterChange: [invalidateCatalog.afterChange], afterDelete: [invalidateCatalog.afterDelete] },
 }

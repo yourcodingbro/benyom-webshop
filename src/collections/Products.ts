@@ -28,6 +28,9 @@ import {
   stableIdField,
 } from "@/collections/utils/fields";
 import { adminActor } from "@/collections/hooks/orderHooks";
+import { STOREFRONT_TAGS, storefrontInvalidationHooks } from "@/lib/storefront-cache";
+
+const invalidateCatalog = storefrontInvalidationHooks(STOREFRONT_TAGS.catalog);
 import { applyInitialStock, syncProductInventory } from "@/collections/utils/inventory";
 import { clock } from "@/lib/clock";
 import { slugify } from "@/lib/slug";
@@ -523,6 +526,8 @@ export const Products: CollectionConfig = {
   hooks: {
     beforeValidate: [assignProductIdentity, enforceUniqueSkus],
     beforeChange: [takeInitialStock],
-    afterChange: [trackSlugChanges, syncInventory],
+    // Every product save (price, stock settings, visibility, featured, slug) and delete reaches the storefront cache.
+    afterChange: [trackSlugChanges, syncInventory, invalidateCatalog.afterChange],
+    afterDelete: [invalidateCatalog.afterDelete],
   },
 };

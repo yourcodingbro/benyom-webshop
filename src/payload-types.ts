@@ -225,7 +225,7 @@ export interface Media {
   };
 }
 /**
- * Logó és favicon. Az Áruház beállítások Áruház fülén választható ki vagy tölthető fel közvetlenül.
+ * Logó, favicon és főoldali hero kép. Az Áruház beállítások Áruház fülén, illetve a Főoldal beállításokban választható ki vagy tölthető fel.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "branding-assets".
@@ -236,6 +236,8 @@ export interface BrandingAsset {
    * Logónál ez a képernyőolvasók szövege (pl. az áruház neve).
    */
   alt: string;
+  prefix?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -1275,6 +1277,8 @@ export interface MediaSelect<T extends boolean = true> {
  */
 export interface BrandingAssetsSelect<T extends boolean = true> {
   alt?: T;
+  prefix?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -1945,6 +1949,10 @@ export interface HomepageSetting {
   heroPrimaryLabel: string;
   heroSecondaryLabel: string;
   /**
+   * Opcionális. Asztali nézetben a szöveg jobb oldalán, telefonon alatta jelenik meg; kép nélkül a hero egyoszlopos marad.
+   */
+  heroImage?: (number | null) | BrandingAsset;
+  /**
    * A „Kiemelt” jelölésű termékek közül legfeljebb a megadott számút mutatjuk, asztali nézetben a megadott oszlopszámmal. Sorok × oszlopok a rács befogadóképessége: a termékszám nem lehet nagyobb ennél (pl. 3 termék: 1 × 3, 6 termék: 2 × 3, 8 termék: 2 × 4). Ha kevesebb kiemelt termék van, a rács üres helyek nélkül, részben töltődik ki. Telefonon egy, tableten két oszlop marad.
    */
   featured: {
@@ -2104,6 +2112,7 @@ export interface HomepageSettingsSelect<T extends boolean = true> {
   heroText?: T;
   heroPrimaryLabel?: T;
   heroSecondaryLabel?: T;
+  heroImage?: T;
   featured?:
     | T
     | {

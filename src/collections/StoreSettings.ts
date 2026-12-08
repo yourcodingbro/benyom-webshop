@@ -33,8 +33,8 @@ function allowedFormats(allowed: readonly string[], what: string): Validate {
   };
 }
 
-/** Logo/favicon field: Payload's own "upload new" and "choose existing" controls on the branding collection. */
-function brandingUpload(
+/** Logo/favicon/hero image field: Payload's own "upload new" and "choose existing" controls on the branding collection. */
+export function brandingUpload(
   name: string,
   label: string,
   allowed: readonly string[],

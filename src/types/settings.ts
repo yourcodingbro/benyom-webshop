@@ -55,6 +55,8 @@ export type HomepageSettings = {
   /** Labels of the two hero buttons (destinations are fixed: /termekek and /gyik). */
   heroPrimaryLabel: string;
   heroSecondaryLabel: string;
+  /** Optional hero image (branding-assets); null keeps the single-column hero. */
+  heroImage: BrandingImage | null;
   featured: FeaturedLayout;
   highlights: { title: string; text: string }[];
 };

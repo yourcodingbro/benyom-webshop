@@ -4,6 +4,9 @@ import { adminOnly, publicRead } from '@/collections/utils/access'
 import { autoSlugAndId } from '@/collections/hooks/taxonomyHooks'
 import { seoGroup, slugField, stableIdField } from '@/collections/utils/fields'
 import { NAV_GROUPS } from '@/collections/utils/nav-groups'
+import { STOREFRONT_TAGS, storefrontInvalidationHooks } from '@/lib/storefront-cache'
+
+const invalidateCatalog = storefrontInvalidationHooks(STOREFRONT_TAGS.catalog)
 
 export const Brands: CollectionConfig = {
   slug: 'brands',
@@ -23,5 +26,5 @@ export const Brands: CollectionConfig = {
     { name: 'sortOrder', label: 'Sorrend (régi)', type: 'number', defaultValue: 100, admin: { hidden: true } },
     { name: 'popularityRank', label: 'Népszerűségi sorrend (régi)', type: 'number', required: true, defaultValue: 100, min: 1, admin: { hidden: true } },
   ],
-  hooks: { beforeValidate: [autoSlugAndId('brands', 'brand')] },
+  hooks: { beforeValidate: [autoSlugAndId('brands', 'brand')], afterChange: [invalidateCatalog.afterChange], afterDelete: [invalidateCatalog.afterDelete] },
 }

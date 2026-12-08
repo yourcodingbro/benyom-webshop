@@ -2,9 +2,14 @@ import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
 import type React from "react";
 
+import { HeroImage } from "@/components/home/HeroImage";
 import { PopularSelector } from "@/components/home/PopularSelector";
 import { ProductCard } from "@/components/product/ProductCard";
-import { PRODUCT_CARD_CELL, PRODUCT_GRID_GAP, PRODUCT_GRID_ITEM } from "@/components/product/product-card-layout";
+import {
+  PRODUCT_CARD_CELL,
+  PRODUCT_GRID_GAP,
+  PRODUCT_GRID_ITEM,
+} from "@/components/product/product-card-layout";
 import { Reveal } from "@/components/Reveal";
 import { Button } from "@/components/shadcn/button";
 import { getBrands, getPopularBrands } from "@/dto/brands";
@@ -44,7 +49,9 @@ export default async function HomePage(): Promise<React.JSX.Element> {
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(255,0,0,0.35),transparent_45%)]"
         />
-        <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-16 sm:px-6 md:py-24">
+        <div
+          className={`relative mx-auto grid max-w-7xl gap-8 px-4 py-16 sm:px-6 md:py-24 ${homepage.heroImage ? "lg:grid-cols-2 lg:items-center lg:gap-12" : ""}`}
+        >
           <Reveal>
             <p className="font-heading text-sm font-semibold tracking-[0.2em] text-white/70 uppercase">
               Előrendelés
@@ -52,8 +59,8 @@ export default async function HomePage(): Promise<React.JSX.Element> {
             <h1 className="mt-3 max-w-3xl text-4xl leading-tight font-bold text-white sm:text-5xl">
               {homepage.heroTitle}
             </h1>
-            <p className="mt-5 max-w-2xl text-lg text-white/80">
-              {homepage.heroText}
+            <p className="mt-5 max-w-2xl text-lg text-white/80 whitespace-pre-line">
+              {homepage.heroText.trim()}
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Button asChild size="lg">
@@ -67,6 +74,11 @@ export default async function HomePage(): Promise<React.JSX.Element> {
               </Button>
             </div>
           </Reveal>
+          {homepage.heroImage ? (
+            <Reveal delay={0.08}>
+              <HeroImage image={homepage.heroImage} />
+            </Reveal>
+          ) : null}
         </div>
       </section>
 
@@ -115,10 +127,18 @@ export default async function HomePage(): Promise<React.JSX.Element> {
           </div>
         </Reveal>
         {/* The grid is never animated as a whole (see ProductCatalog); each card has its own short entrance. */}
-        <ul className={`mt-6 grid grid-cols-1 ${PRODUCT_GRID_GAP} ${FEATURED_GRID_CLASSES[layout.columns] ?? FEATURED_GRID_CLASSES[4]}`}>
-            {featured.items.slice(0, featuredCount).map((product, index: number) => (
+        <ul
+          className={`mt-6 grid grid-cols-1 ${PRODUCT_GRID_GAP} ${FEATURED_GRID_CLASSES[layout.columns] ?? FEATURED_GRID_CLASSES[4]}`}
+        >
+          {featured.items
+            .slice(0, featuredCount)
+            .map((product, index: number) => (
               <li key={product.id} className={PRODUCT_GRID_ITEM}>
-                <Reveal trigger="enter" index={index} className={PRODUCT_CARD_CELL}>
+                <Reveal
+                  trigger="enter"
+                  index={index}
+                  className={PRODUCT_CARD_CELL}
+                >
                   <ProductCard
                     product={product}
                     brandName={brandsById.get(product.brandId)?.name ?? ""}

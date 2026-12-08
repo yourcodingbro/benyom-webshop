@@ -4,6 +4,7 @@ import type { PayloadRequest } from 'payload'
 
 import { payloadClient } from '@/dto/payload'
 import { AppError } from '@/lib/errors'
+import { STOREFRONT_TAGS, storefrontCache } from '@/lib/storefront-cache'
 import type { BrandingAsset, PaymentSetting, StoreSetting } from '@/payload-types'
 import type { BrandingImage, DeliveryFee, DeliveryMethod, EmailSettings, FaqEntry, HomepageSettings, InfoPage, PaymentSettings, SiteChrome, StoreSettings } from '@/types/settings'
 
@@ -73,19 +74,24 @@ export async function getEmailSettings(req?: PayloadRequest): Promise<EmailSetti
 }
 
 /** Főoldal beállítások: hero, featured-products grid and highlights. */
-export async function getHomepageSettings(): Promise<HomepageSettings> {
+async function loadHomepageSettings(): Promise<HomepageSettings> {
   const payload = await payloadClient()
-  const doc = await payload.findGlobal({ slug: 'homepage-settings', depth: 0, overrideAccess: true })
+  // depth 1 populates heroImage, the global's only relation.
+  const doc = await payload.findGlobal({ slug: 'homepage-settings', depth: 1, overrideAccess: true })
   return {
     heroTitle: doc.heroTitle ?? '',
     heroText: doc.heroText ?? '',
     // Fallbacks = the field defaults, for a database whose homepage settings were never saved.
     heroPrimaryLabel: doc.heroPrimaryLabel ?? 'Termékek böngészése',
     heroSecondaryLabel: doc.heroSecondaryLabel ?? 'Hogyan működik?',
+    heroImage: toBrandingImage(doc.heroImage),
     featured: { heading: doc.featured?.heading ?? '', count: doc.featured?.count ?? 8, columns: doc.featured?.columns ?? 4, rows: doc.featured?.rows ?? 2 },
     highlights: (doc.highlights ?? []).map((item) => ({ title: item.title ?? '', text: item.text ?? '' })),
   }
 }
+
+/** Cached (tag: homepage): saved by the Főoldal beállítások global and the hero image (branding-assets) hooks. */
+export const getHomepageSettings: () => Promise<HomepageSettings> = storefrontCache('homepage-settings', loadHomepageSettings, [STOREFRONT_TAGS.homepage])
 
 /** Published FAQ entries (GYIK beállítások) in their manual order. */
 export async function getPublishedFaqs(): Promise<FaqEntry[]> {

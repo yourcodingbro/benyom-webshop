@@ -3,6 +3,7 @@ import { APIError, type CollectionBeforeChangeHook, type CollectionBeforeDeleteH
 import { adminOnly, serverOnly } from '@/collections/utils/access'
 import { inventoryEndpoints } from '@/collections/utils/endpoints'
 import { NAV_GROUPS } from '@/collections/utils/nav-groups'
+import { STOREFRONT_TAGS, storefrontInvalidationHooks } from '@/lib/storefront-cache'
 import type { InventoryAction, ReservationStatus } from '@/types/inventory'
 
 export const INVENTORY_ACTION_LABELS: Record<InventoryAction, string> = {
@@ -43,6 +44,8 @@ export const InventoryItems: CollectionConfig = {
   access: { read: adminOnly, create: serverOnly, update: serverOnly, delete: serverOnly },
   defaultSort: 'sku',
   endpoints: inventoryEndpoints,
+  // Every stock change (purchase, correction, order reservation and settlement) updates this row: availability badges.
+  hooks: { afterChange: [storefrontInvalidationHooks(STOREFRONT_TAGS.catalog).afterChange] },
   fields: [
     { name: 'sku', label: 'Cikkszám', type: 'text', required: true, unique: true, index: true, admin: { readOnly: true } },
     { name: 'product', label: 'Termék', type: 'relationship', relationTo: 'products', index: true, admin: { readOnly: true } },

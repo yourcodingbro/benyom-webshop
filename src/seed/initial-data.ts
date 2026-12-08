@@ -993,6 +993,7 @@ const homepage: HomepageSettings = {
     "Válassza ki a készüléket és a változatot, adja le előrendelését – online fizetés nélkül. Az árat átvételkor vagy kiszállításkor kell kiegyenlíteni.",
   heroPrimaryLabel: "Termékek böngészése",
   heroSecondaryLabel: "Hogyan működik?",
+  heroImage: null,
   featured: { heading: "Kiemelt termékek", count: 8, columns: 4, rows: 2 },
   highlights: [
     {

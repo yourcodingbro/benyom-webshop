@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
   logging: { incomingRequests: { ignore: [/\/arvaltozas\//] } },
   images: {
     localPatterns: [{ pathname: '/api/media/file/**' }],
+    // Uploaded files get a content-hash folder (lib/storefront-cache: versionUploadedFile): changed content never reuses a
+    // URL, so optimized images may be kept for 31 days instead of the bucket's 1-hour Cache-Control.
+    minimumCacheTTL: 2_678_400,
     remotePatterns: supabaseImagePatterns(),
   },
   async redirects() {

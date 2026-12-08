@@ -11,6 +11,9 @@ import { mediaEndpoints } from "@/collections/utils/endpoints";
 import { hexColorField, SLUG_PATTERN } from "@/collections/utils/fields";
 import { hexToPathSegment, normalizeHexColor } from "@/lib/hex";
 import { NAV_GROUPS } from "@/collections/utils/nav-groups";
+import { STOREFRONT_TAGS, storefrontInvalidationHooks, versionUploadedFile } from "@/lib/storefront-cache";
+
+const invalidateCatalog = storefrontInvalidationHooks(STOREFRONT_TAGS.catalog);
 
 /** Media referenced by any product (or variant) can never be deleted. */
 const preventReferencedDelete: CollectionBeforeDeleteHook = async ({
@@ -36,7 +39,8 @@ const preventReferencedDelete: CollectionBeforeDeleteHook = async ({
 };
 
 /**
- * The storage object key is brand/category/product/[color]/filename. It is set explicitly from the
+ * The semantic object key is brand/category/product/[color]/filename (CSV imports match images by it); the file itself
+ * lives under prefix/<content hash>/filename (versionUploadedFile), so a replaced file gets a new URL. It is set explicitly from the
  * document's own fields (never parsed back into relations) and saved as `objectKey`; the S3 adapter
  * uploads under the per-document `prefix`.
  */
@@ -155,7 +159,10 @@ export const Media: CollectionConfig = {
   ],
   hooks: {
     beforeValidate: [requireStorage],
-    beforeChange: [setObjectKey],
+    beforeChange: [setObjectKey, versionUploadedFile],
+    // Alt text or an in-place file replacement: product data carries the media URL and alt.
+    afterChange: [invalidateCatalog.afterChange],
+    afterDelete: [invalidateCatalog.afterDelete],
     beforeDelete: [preventReferencedDelete],
   },
 };

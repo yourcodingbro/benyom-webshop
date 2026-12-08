@@ -34,6 +34,7 @@ describe('content settings (Áruház, Email, Főoldal beállítások; Fejléc, L
     expect(settings.limits).toEqual({ maxLineQuantity: 5, maxCartLines: 20, priceChangeResponseHours: 24, priceChangeReminderHours: 24 })
     expect((await getSiteChrome()).footerSlogan).toMatch(/^Előrendelés online/)
     expect((await getSiteChrome()).logo).toBeNull()
+    expect((await getHomepageSettings()).heroImage).toBeNull()
     expect((await getPublishedFaqs()).map((faq) => faq.question)).toEqual(['Kell-e online fizetnem?', 'Változhat-e a rendelésem ára?', 'Mi történik, ha nem válaszolok az árváltozási ajánlatra?'])
     // General SEO is code-managed: no such field on the settings any more.
     const raw = await (await testPayload()).findGlobal({ slug: 'store-settings', overrideAccess: true })
@@ -52,6 +53,28 @@ describe('content settings (Áruház, Email, Főoldal beállítások; Fejléc, L
     await expect(save(featured(3, 5, 1))).rejects.toThrow()
     await expect(save(featured(0, 3, 1))).rejects.toThrow()
     await expect(save(featured(2.5, 3, 1))).rejects.toThrow()
+  })
+
+  it('saves and clears the optional hero image; rejects formats next/image cannot optimize', async () => {
+    const payload = await testPayload()
+    // Written through the adapter: uploads need Supabase Storage, which tests never configure.
+    const asset = (fileName: string, mimeType: string): Promise<Record<string, unknown>> =>
+      payload.db.create({ collection: 'branding-assets', data: { alt: 'Hero alt', filename: fileName, mimeType, url: `https://cdn.example/branding/${fileName}`, width: 1600, height: 1000 } })
+    const jpg = await asset('hero.jpg', 'image/jpeg')
+    const svg = await asset('hero.svg', 'image/svg+xml')
+    const save = (heroImage: number | null): Promise<unknown> => payload.updateGlobal({ slug: 'homepage-settings', data: { heroImage }, overrideAccess: true })
+
+    await save(jpg.id as number)
+    expect((await getHomepageSettings()).heroImage).toMatchObject({ alt: 'Hero alt', width: 1600, height: 1000, mimeType: 'image/jpeg' })
+    // The other hero settings are untouched by the new field.
+    expect(await getHomepageSettings()).toMatchObject({ heroPrimaryLabel: 'Termékek böngészése', featured: featured(8, 4, 2) })
+    await save(null)
+    expect((await getHomepageSettings()).heroImage).toBeNull()
+    await expect(save(svg.id as number)).rejects.toThrow()
+    // Deleting the file in use only empties the setting (ON DELETE SET NULL).
+    await save(jpg.id as number)
+    await payload.delete({ collection: 'branding-assets', id: jpg.id as number, overrideAccess: true })
+    expect((await getHomepageSettings()).heroImage).toBeNull()
   })
 
   it('shows only published FAQ entries, in the manual order', async () => {

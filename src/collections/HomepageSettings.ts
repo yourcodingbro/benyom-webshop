@@ -1,8 +1,11 @@
 import type { GlobalConfig } from 'payload'
 
+import { HERO_IMAGE_MIME_TYPES } from '@/collections/BrandingAssets'
+import { brandingUpload } from '@/collections/StoreSettings'
 import { adminOnly } from '@/collections/utils/access'
 import { boundedIntField } from '@/collections/utils/fields'
 import { NAV_GROUPS } from '@/collections/utils/nav-groups'
+import { STOREFRONT_TAGS, storefrontGlobalInvalidation } from '@/lib/storefront-cache'
 import { FEATURED_GRID_LIMITS } from '@/config/shop'
 
 type FeaturedSibling = { columns?: unknown; rows?: unknown }
@@ -26,6 +29,7 @@ export const HomepageSettings: GlobalConfig = {
   label: 'Főoldal beállítások',
   admin: { group: NAV_GROUPS.SETTINGS },
   access: { read: () => true, update: adminOnly },
+  hooks: { afterChange: [storefrontGlobalInvalidation(STOREFRONT_TAGS.homepage)] },
   fields: [
     { name: 'heroTitle', label: 'Fő cím', type: 'text' },
     { name: 'heroText', label: 'Bevezető szöveg', type: 'textarea' },
@@ -36,6 +40,7 @@ export const HomepageSettings: GlobalConfig = {
         { name: 'heroSecondaryLabel', label: 'Második gomb felirata (→ GYIK)', type: 'text', required: true, defaultValue: 'Hogyan működik?' },
       ],
     },
+    brandingUpload('heroImage', 'Hero kép', HERO_IMAGE_MIME_TYPES, 'Opcionális. Asztali nézetben a szöveg jobb oldalán, telefonon alatta jelenik meg; kép nélkül a hero egyoszlopos marad.'),
     {
       name: 'featured',
       label: 'Kiemelt termékek',

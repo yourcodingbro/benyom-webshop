@@ -9,6 +9,7 @@ import type { Product as ProductDoc } from '@/payload-types'
 import { priceRange, searchKey } from '@/lib/catalog'
 import { matchesAvailability } from '@/lib/inventory'
 import { AppError } from '@/lib/errors'
+import { STOREFRONT_TAGS, storefrontCache } from '@/lib/storefront-cache'
 import type { AuthorizationContext } from '@/types/auth'
 import type {
   Brand,
@@ -140,7 +141,7 @@ function baseProducts(catalog: Catalog, query: ProductQuery): Product[] | null {
 }
 
 /** Published, non-discontinued products matching the query, one page of them, with facets for the filter UI. */
-export async function getProducts(query: ProductQuery = {}): Promise<ProductListResult> {
+async function loadProducts(query: ProductQuery): Promise<ProductListResult> {
   const pageSize = Math.min(Math.max(query.pageSize ?? MAX_PRODUCT_PAGE_SIZE, 1), MAX_PRODUCT_PAGE_SIZE)
   const base = baseProducts(await listableCatalog(), query)
   if (!base) return { items: [], page: 1, pageSize, totalItems: 0, totalPages: 0, facets: buildFacets([]) }
@@ -162,12 +163,12 @@ export async function getProducts(query: ProductQuery = {}): Promise<ProductList
 }
 
 /** Filter options for a listing (same as getProducts(query).facets, without paging or sorting). */
-export async function getProductFacets(query: ProductQuery): Promise<ProductFacets> {
+async function loadProductFacets(query: ProductQuery): Promise<ProductFacets> {
   return buildFacets(baseProducts(await listableCatalog(), query) ?? [])
 }
 
 /** Published product by slug (discontinued products stay reachable for old links). */
-export async function getProductBySlug(slug: string): Promise<Product | null> {
+async function loadProductBySlug(slug: string): Promise<Product | null> {
   const payload = await payloadClient()
   const result = await payload.find({ collection: 'products', where: { and: [{ slug: { equals: slug } }, { _status: { equals: 'published' } }] }, limit: 1, depth: 1, overrideAccess: false })
   const doc = result.docs[0]
@@ -178,7 +179,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
  * Current slug of the published product that used to be reachable at a former slug, or null. Former
  * slugs point at the product itself, so the answer is always the canonical slug (one redirect, no chain).
  */
-export async function getCanonicalSlugForFormer(slug: string): Promise<string | null> {
+async function loadCanonicalSlugForFormer(slug: string): Promise<string | null> {
   const payload = await payloadClient()
   const former = (await payload.find({ collection: 'product-slug-history', where: { slug: { equals: slug } }, limit: 1, depth: 0, overrideAccess: true })).docs[0]
   const productId = former ? relationId(former.product) : null
@@ -292,3 +293,27 @@ export async function deleteProduct(id: string, auth: AuthorizationContext): Pro
   const result = await payload.delete({ collection: 'products', where: { id: { equals: id } }, overrideAccess: true })
   if (result.docs.length === 0) throw new AppError('NOT_FOUND', 'A termék nem található.')
 }
+
+/*
+ * Storefront reads through the shared data cache (tag: catalog; see lib/storefront-cache). The query object or slug is
+ * the cache key. Free-text searches skip the cache: every distinct search string would become its own entry.
+ * Quotes and checkout (getVariantsBySku) and admin reads above always read the database.
+ */
+const cachedProducts = storefrontCache('products', loadProducts, [STOREFRONT_TAGS.catalog])
+const cachedProductFacets = storefrontCache('product-facets', loadProductFacets, [STOREFRONT_TAGS.catalog])
+
+/** Published, non-discontinued products matching the query, one page of them, with facets for the filter UI. */
+export async function getProducts(query: ProductQuery = {}): Promise<ProductListResult> {
+  return query.search ? loadProducts(query) : cachedProducts(query)
+}
+
+/** Filter options for a listing (same as getProducts(query).facets, without paging or sorting). */
+export async function getProductFacets(query: ProductQuery): Promise<ProductFacets> {
+  return query.search ? loadProductFacets(query) : cachedProductFacets(query)
+}
+
+/** Published product by slug (discontinued products stay reachable for old links). */
+export const getProductBySlug: (slug: string) => Promise<Product | null> = storefrontCache('product-by-slug', loadProductBySlug, [STOREFRONT_TAGS.catalog])
+
+/** Current slug of the product formerly reachable at `slug` (see loadCanonicalSlugForFormer). */
+export const getCanonicalSlugForFormer: (slug: string) => Promise<string | null> = storefrontCache('canonical-slug', loadCanonicalSlugForFormer, [STOREFRONT_TAGS.catalog])

@@ -2,8 +2,8 @@ import 'server-only'
 
 import { randomUUID } from 'node:crypto'
 
-import { addBrand, getBrands } from '@/dto/brands'
-import { addCategory, getCategories } from '@/dto/categories'
+import { addBrand, loadBrands } from '@/dto/brands'
+import { addCategory, loadCategories } from '@/dto/categories'
 import { getStockLevels } from '@/dto/inventory'
 import { addProduct, getAllProducts, updateProduct } from '@/dto/products'
 import { inventoryService, MAX_STOCK_QUANTITY } from '@/services/inventoryService'
@@ -275,8 +275,8 @@ async function planImport(csv: string, dryRun: boolean, auth: AuthorizationConte
   const products = await getAllProducts(auth)
   const levels = await getStockLevels(rows.map((row: ImportRow) => row.sku))
   const stock: ImportPlan['stock'] = []
-  const brands = await getBrands()
-  const categories = await getCategories()
+  const brands = await loadBrands()
+  const categories = await loadCategories()
   const skuOwner = new Map(products.flatMap((product: Product) => product.variants.map((variant: ProductVariant) => [variant.sku, product.id] as const)))
   const skuSeen = new Map<string, number>()
   for (const row of rows) {
@@ -526,7 +526,7 @@ async function applyGroup(entry: ImportPlanEntry, importPlan: ImportPlan, runKey
     const action = importPlan.report.actions.find((item: ImportAction) => item.row === row.row)?.action ?? 'skip'
     counts[action === 'create' ? 'created' : action === 'update' ? 'updated' : action === 'fail' ? 'failed' : 'skipped'] += 1
   }
-  const known = { brands: new Set((await getBrands()).map((brand: Brand) => brand.id)), categories: new Set((await getCategories()).map((category: Category) => category.id)) }
+  const known = { brands: new Set((await loadBrands()).map((brand: Brand) => brand.id)), categories: new Set((await loadCategories()).map((category: Category) => category.id)) }
   for (const brand of importPlan.newBrands) {
     if (brand.id === next.brandId && !known.brands.has(brand.id)) await addBrand(brand, auth)
   }

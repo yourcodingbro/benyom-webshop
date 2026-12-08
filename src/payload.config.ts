@@ -25,6 +25,7 @@ import { ProductSlugHistory } from "./collections/ProductSlugHistory";
 import { SaleEntries } from "./collections/SaleEntries";
 import { logDatabaseError } from "./collections/utils/diagnostics";
 import { withReleasingPool } from "./collections/utils/postgres-pool";
+import { withCommitInvalidation } from "./lib/storefront-cache";
 import { InventoryItems, InventoryMovements, InventoryReservations } from "./collections/Inventory";
 import { ProductSlugReservations } from "./collections/ProductSlugReservations";
 import { Products } from "./collections/Products";
@@ -151,7 +152,8 @@ export default buildConfig({
   email: payloadEmailAdapter,
   typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
   // withReleasingPool: works around the adapter's connection leak (see collections/utils/postgres-pool.ts).
-  db: withReleasingPool(postgresAdapter({
+  // withCommitInvalidation: storefront cache tags are revalidated only after the writing transaction commits.
+  db: withCommitInvalidation(withReleasingPool(postgresAdapter({
     pool: {
       connectionString,
       max: env.DATABASE_POOL_MAX,
@@ -163,7 +165,7 @@ export default buildConfig({
     push: false,
     // Order, proposal and email state changes run in explicit transactions (see src/dto/payload.ts).
     transactionOptions: { isolationLevel: "read committed" },
-  })),
+  }))),
   sharp,
   plugins,
   upload: { limits: { fileSize: 10_000_000 } },
