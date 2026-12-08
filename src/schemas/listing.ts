@@ -1,3 +1,4 @@
+import { DEFAULT_PRODUCT_SORT } from '@/config/shop'
 import { normalizeHexColor } from '@/lib/hex'
 import type { Availability, ProductQuery, ProductSort } from '@/types/catalog'
 
@@ -59,8 +60,8 @@ export function parseListingParams(params: SearchParamsRecord): ProductQuery {
   }
 }
 
-/** Serializes a query back to URL params (inverse of parseListingParams). */
-export function listingQueryToParams(query: ProductQuery, omit: ReadonlyArray<'brand' | 'category'> = []): URLSearchParams {
+/** Serializes a query back to URL params (inverse of parseListingParams). The page's default sort stays out of the URL. */
+export function listingQueryToParams(query: ProductQuery, omit: ReadonlyArray<'brand' | 'category'> = [], defaultSort: ProductSort = DEFAULT_PRODUCT_SORT): URLSearchParams {
   const params = new URLSearchParams()
   if (query.search) params.set('q', query.search)
   if (query.brandSlug && !omit.includes('brand')) params.set('marka', query.brandSlug)
@@ -71,7 +72,7 @@ export function listingQueryToParams(query: ProductQuery, omit: ReadonlyArray<'b
   if (query.maxPrice !== undefined) params.set('ar_max', String(query.maxPrice))
   const availability = (['preorder', 'in_stock'] as const).filter((value: Availability) => query.availability?.includes(value))
   if (availability.length > 0) params.set('elerhetoseg', availability.map((value: Availability) => AVAILABILITY_PARAM[value]).join(','))
-  if (query.sort && query.sort !== 'featured') params.set('rendezes', query.sort)
+  if (query.sort && query.sort !== defaultSort) params.set('rendezes', query.sort)
   if (query.page && query.page > 1) params.set('oldal', String(query.page))
   return params
 }

@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { withTransaction } from '@/dto/payload'
+import { getDefaultProductSort } from '@/dto/settings'
 import { STOREFRONT_TAGS, versionUploadedFile } from '@/lib/storefront-cache'
 import { resetWorld, testPayload } from '@/tests/helpers'
 
@@ -53,6 +54,14 @@ describe('storefront cache invalidation', () => {
     revalidateTag.mockClear()
     await payload.delete({ collection: 'products', id: await anyProductId(), overrideAccess: true })
     expect(revalidateTag).toHaveBeenCalledWith(STOREFRONT_TAGS.catalog, { expire: 0 })
+  })
+
+  it('saving the store settings invalidates the /termekek default sort, which reads the saved value', async () => {
+    const payload = await testPayload()
+    expect(await getDefaultProductSort()).toBe('featured')
+    await payload.updateGlobal({ slug: 'store-settings', data: { defaultProductSort: 'price_desc' }, overrideAccess: true })
+    expect(revalidateTag).toHaveBeenCalledWith(STOREFRONT_TAGS.storeSettings, { expire: 0 })
+    expect(await getDefaultProductSort()).toBe('price_desc')
   })
 })
 

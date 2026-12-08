@@ -4,7 +4,7 @@ import type React from 'react'
 
 import { Button } from '@/components/shadcn/button'
 import { listingQueryToParams } from '@/schemas/listing'
-import type { ProductQuery } from '@/types/catalog'
+import type { ProductQuery, ProductSort } from '@/types/catalog'
 
 type PaginationProps = {
   basePath: string
@@ -12,12 +12,13 @@ type PaginationProps = {
   page: number
   totalPages: number
   omit: ReadonlyArray<'brand' | 'category'>
+  defaultSort: ProductSort
 }
 
 export function Pagination(props: PaginationProps): React.JSX.Element | null {
   if (props.totalPages <= 1) return null
   const href = (page: number): string => {
-    const params = listingQueryToParams({ ...props.query, page }, props.omit)
+    const params = listingQueryToParams({ ...props.query, page }, props.omit, props.defaultSort)
     const search = params.toString()
     return search ? `${props.basePath}?${search}` : props.basePath
   }

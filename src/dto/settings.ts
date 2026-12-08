@@ -2,10 +2,12 @@ import 'server-only'
 
 import type { PayloadRequest } from 'payload'
 
+import { DEFAULT_PRODUCT_SORT } from '@/config/shop'
 import { payloadClient } from '@/dto/payload'
 import { AppError } from '@/lib/errors'
 import { STOREFRONT_TAGS, storefrontCache } from '@/lib/storefront-cache'
 import type { BrandingAsset, PaymentSetting, StoreSetting } from '@/payload-types'
+import type { ProductSort } from '@/types/catalog'
 import type { BrandingImage, DeliveryFee, DeliveryMethod, EmailSettings, FaqEntry, HomepageSettings, InfoPage, PaymentSettings, SiteChrome, StoreSettings } from '@/types/settings'
 
 type DeliveryRow = NonNullable<PaymentSetting['deliveryMethods']>[number]
@@ -64,6 +66,16 @@ export async function getSiteChrome(): Promise<SiteChrome> {
   const doc = await payload.findGlobal({ slug: 'store-settings', depth: 1, overrideAccess: true, select: { logo: true, favicon: true, footerSlogan: true } })
   return { logo: toBrandingImage(doc.logo), favicon: toBrandingImage(doc.favicon), footerSlogan: doc.footerSlogan ?? '' }
 }
+
+async function loadDefaultProductSort(): Promise<ProductSort> {
+  const payload = await payloadClient()
+  const doc = await payload.findGlobal({ slug: 'store-settings', depth: 0, overrideAccess: true, select: { defaultProductSort: true } })
+  // Unset (settings saved before the field existed): the catalog's built-in default.
+  return doc.defaultProductSort ?? DEFAULT_PRODUCT_SORT
+}
+
+/** Default order of /termekek (Áruház beállítások → Áruház). Cached (tag: storeSettings): invalidated when the global is saved. */
+export const getDefaultProductSort: () => Promise<ProductSort> = storefrontCache('default-product-sort', loadDefaultProductSort, [STOREFRONT_TAGS.storeSettings])
 
 /** Email beállítások: sender and store recipient. Server-only: never pass these to a page or a client component. */
 /** Pass `req` inside a transaction, so the read uses its connection instead of a second pooled one. */

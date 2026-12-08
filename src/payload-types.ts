@@ -1897,6 +1897,10 @@ export interface StoreSetting {
    * PNG (legalább 32 × 32 px, négyzetes), SVG vagy ICO. Ha üres, a böngésző alapértelmezett ikonja látszik.
    */
   favicon?: (number | null) | BrandingAsset;
+  /**
+   * Az „Összes termék” oldal (/termekek) sorrendje, amíg a látogató nem választ másikat. A márka- és kategóriaoldalakra nem vonatkozik.
+   */
+  defaultProductSort?: ('featured' | 'price_asc' | 'price_desc' | 'name_asc' | 'newest') | null;
   contact?: {
     email?: string | null;
     phone?: string | null;
@@ -2070,6 +2074,7 @@ export interface StoreSettingsSelect<T extends boolean = true> {
   footerSlogan?: T;
   logo?: T;
   favicon?: T;
+  defaultProductSort?: T;
   contact?:
     | T
     | {

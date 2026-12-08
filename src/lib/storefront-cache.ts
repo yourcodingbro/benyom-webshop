@@ -24,7 +24,7 @@ import type {
  * served the stale entry. Next dedupes tags per request, so a batch request (CSV import) invalidates once.
  */
 
-export const STOREFRONT_TAGS = { catalog: 'storefront-catalog', homepage: 'storefront-homepage' } as const
+export const STOREFRONT_TAGS = { catalog: 'storefront-catalog', homepage: 'storefront-homepage', storeSettings: 'storefront-store-settings' } as const
 export type StorefrontTag = (typeof STOREFRONT_TAGS)[keyof typeof STOREFRONT_TAGS]
 
 /** Safety net for writes outside the app (CLI import, data migrations): no entry outlives this many seconds. */

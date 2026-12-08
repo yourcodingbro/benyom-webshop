@@ -7,15 +7,16 @@ import { useId } from 'react'
 import { Button } from '@/components/shadcn/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shadcn/select'
 import { SORT_LABELS } from '@/config/labels'
-import { DEFAULT_PRODUCT_SORT } from '@/config/shop'
 import { useListingUrl } from '@/hooks/useListingUrl'
 import type { ProductSort as ProductSortValue } from '@/types/catalog'
 
 type ProductSortProps = {
   /** Listing route the form submits to without JavaScript. */
   action: string
-  /** Active sort from the URL (the default "Kiemelt" when none). */
+  /** Effective sort: the URL's, else the route's default. */
   sort: ProductSortValue
+  /** The route's default sort, kept out of the URL. */
+  defaultSort: ProductSortValue
   /** Other active listing params (search, filters) as [name, value] pairs, kept by the no-JS submission. */
   preservedParams: [string, string][]
 }
@@ -32,7 +33,7 @@ export function ProductSort(props: ProductSortProps): React.JSX.Element {
     update({
       history: 'push',
       mutate: (query: URLSearchParams) => {
-        if (sort === DEFAULT_PRODUCT_SORT) query.delete(SORT_PARAM)
+        if (sort === props.defaultSort) query.delete(SORT_PARAM)
         else query.set(SORT_PARAM, sort)
       },
     })

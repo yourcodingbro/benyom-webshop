@@ -10,7 +10,7 @@ import { Reveal } from "@/components/Reveal";
 import { Button } from "@/components/shadcn/button";
 import { getProducts } from "@/dto/products";
 import { listingQueryToParams } from "@/schemas/listing";
-import type { Brand, Product, ProductQuery } from "@/types/catalog";
+import type { Brand, Product, ProductQuery, ProductSort } from "@/types/catalog";
 
 type ProductCatalogProps = {
   /** Products per page on every screen size; the DTO query, page count and pagination all use it. */
@@ -21,6 +21,8 @@ type ProductCatalogProps = {
   brands: Brand[];
   /** Route-fixed params left out of generated links. */
   omit: ReadonlyArray<"brand" | "category">;
+  /** The route's default sort, left out of generated links. */
+  defaultSort: ProductSort;
 };
 
 /**
@@ -37,7 +39,8 @@ export async function ProductCatalog(
   );
   const withoutSearch = listingQueryToParams(
     { ...query, search: undefined, page: undefined },
-    props.omit
+    props.omit,
+    props.defaultSort
   ).toString();
   const withoutSearchHref = withoutSearch
     ? `${props.basePath}?${withoutSearch}`
@@ -107,6 +110,7 @@ export async function ProductCatalog(
         page={result.page}
         totalPages={result.totalPages}
         omit={props.omit}
+        defaultSort={props.defaultSort}
       />
     </ListingResults>
   );

@@ -15,7 +15,7 @@ import { getBrands } from "@/dto/brands";
 import { getCategories } from "@/dto/categories";
 import { getProductFacets } from "@/dto/products";
 import { listingQueryToParams } from "@/schemas/listing";
-import type { ProductQuery } from "@/types/catalog";
+import type { ProductQuery, ProductSort as ProductSortValue } from "@/types/catalog";
 
 /**
  * Column widths and gaps shared by every listing cell. minmax(0,1fr): the main column always
@@ -35,14 +35,18 @@ type CatalogListingProps = {
   lockCategory?: boolean;
   /** Quick links (e.g. categories of a brand). */
   chips?: { label: string; href: string }[];
+  /** Order when the URL has no valid sort (/termekek: the admin setting); kept out of generated links. */
+  defaultSort?: ProductSortValue;
 };
 
 /** Server-rendered listing shared by /termekek, brand, category and brand+category pages. */
 export async function CatalogListing(
   props: CatalogListingProps
 ): Promise<React.JSX.Element> {
+  const defaultSort = props.defaultSort ?? DEFAULT_PRODUCT_SORT;
+  const query: ProductQuery = { ...props.query, sort: props.query.sort ?? defaultSort };
   const [facets, brands, categories] = await Promise.all([
-    getProductFacets(props.query),
+    getProductFacets(query),
     getBrands(),
     getCategories(),
   ]);
@@ -53,8 +57,9 @@ export async function CatalogListing(
   // Params each no-JS form keeps besides its own field (the page always resets).
   const paramsWithout = (own: Partial<ProductQuery>): [string, string][] => [
     ...listingQueryToParams(
-      { ...props.query, ...own, page: undefined },
-      omit
+      { ...query, ...own, page: undefined },
+      omit,
+      defaultSort
     ).entries(),
   ];
   const filterProps = {
@@ -112,7 +117,8 @@ export async function CatalogListing(
             </Reveal>
             <ProductSort
               action={props.basePath}
-              sort={props.query.sort ?? DEFAULT_PRODUCT_SORT}
+              sort={query.sort ?? defaultSort}
+              defaultSort={defaultSort}
               preservedParams={paramsWithout({ sort: undefined })}
             />
           </div>
@@ -134,10 +140,11 @@ export async function CatalogListing(
           <div className="min-w-0">
             <ProductCatalog
               pageSize={9}
-              query={props.query}
+              query={query}
               basePath={props.basePath}
               brands={brands}
               omit={omit}
+              defaultSort={defaultSort}
             />
           </div>
         </section>

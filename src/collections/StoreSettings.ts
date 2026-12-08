@@ -7,7 +7,12 @@ import {
 import { adminOnly } from "@/collections/utils/access";
 import { boundedIntField } from "@/collections/utils/fields";
 import { NAV_GROUPS } from "@/collections/utils/nav-groups";
-import { TECHNICAL_LIMITS } from "@/config/shop";
+import { SORT_LABELS } from "@/config/labels";
+import { DEFAULT_PRODUCT_SORT, TECHNICAL_LIMITS } from "@/config/shop";
+import {
+  STOREFRONT_TAGS,
+  storefrontGlobalInvalidation,
+} from "@/lib/storefront-cache";
 
 /** Server-side format check of the chosen branding file (the picker filter alone can be bypassed through the API). */
 function allowedFormats(allowed: readonly string[], what: string): Validate {
@@ -52,7 +57,7 @@ export function brandingUpload(
 }
 
 /**
- * Áruház tab, in display order: name, slogan, logo, favicon, contact. Plain top-level fields without wrappers, so
+ * Áruház tab, in display order: name, slogan, logo, favicon, contact, default sort of /termekek. Plain top-level fields without wrappers, so
  * every field keeps its stored name and database column.
  */
 const storeTab: Field[] = [
@@ -89,6 +94,21 @@ const storeTab: Field[] = [
     FAVICON_MIME_TYPES,
     "PNG (legalább 32 × 32 px, négyzetes), SVG vagy ICO. Ha üres, a böngésző alapértelmezett ikonja látszik."
   ),
+  {
+    name: "defaultProductSort",
+    label: "Alapértelmezett termékrendezés",
+    type: "select",
+    defaultValue: DEFAULT_PRODUCT_SORT,
+    options: Object.entries(SORT_LABELS).map(([value, label]) => ({
+      value,
+      label,
+    })),
+    admin: {
+      isClearable: false,
+      description:
+        "Az „Összes termék” oldal (/termekek) sorrendje, amíg a látogató nem választ másikat. A márka- és kategóriaoldalakra nem vonatkozik.",
+    },
+  },
   {
     name: "contact",
     label: "Kapcsolat",
@@ -163,7 +183,11 @@ const rulesTab: Field[] = [
             24,
             1,
             TECHNICAL_LIMITS.maxResponseHours,
-            { width: HALF, description: "Az ajánlat sikeres elküldésétől számítva; utána emlékeztetőt küldünk." }
+            {
+              width: HALF,
+              description:
+                "Az ajánlat sikeres elküldésétől számítva; utána emlékeztetőt küldünk.",
+            }
           ),
           boundedIntField(
             "priceChangeReminderHours",
@@ -171,7 +195,11 @@ const rulesTab: Field[] = [
             24,
             1,
             TECHNICAL_LIMITS.maxResponseHours,
-            { width: HALF, description: "Az emlékeztető sikeres elküldésétől számítva; utána a rendelés törlődik." }
+            {
+              width: HALF,
+              description:
+                "Az emlékeztető sikeres elküldésétől számítva; utána a rendelés törlődik.",
+            }
           ),
         ],
       },
@@ -226,6 +254,9 @@ export const StoreSettings: GlobalConfig = {
   label: "Áruház beállítások",
   admin: { group: NAV_GROUPS.SETTINGS },
   access: { read: () => true, update: adminOnly },
+  hooks: {
+    afterChange: [storefrontGlobalInvalidation(STOREFRONT_TAGS.storeSettings)],
+  },
   fields: [
     {
       type: "tabs",

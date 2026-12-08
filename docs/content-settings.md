@@ -26,6 +26,9 @@ The tabs and sections only organize the form: field names and database columns a
   - **Favicon**: PNG (square, ≥ 32 × 32), SVG or ICO; set through Next.js metadata; no static `app/favicon.ico` or
     `app/icon.*` takes precedence; empty → browser default.
   - **Kapcsolat**: email, phone, address (header/footer and contact page).
+  - **Alapértelmezett termékrendezés**: order of `/termekek` when the URL has no valid `rendezes` (default *Kiemelt*;
+    unset → *Kiemelt*). An explicit sort in the URL wins; brand and category pages keep *Kiemelt*. Saving invalidates the
+    cached value (tag `storefront-store-settings`), so the next request uses it.
 
   Logo and favicon offer Payload's own *upload new* and *choose existing*; files go to the **Arculati képek** collection (no sidebar entry; Payload's upload and list drawers open it from these fields),
   stored under `branding/` without a product path, with the format checked on the server. Deleting a file in use only

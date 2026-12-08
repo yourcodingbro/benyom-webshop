@@ -80,6 +80,9 @@ describe('default sorting', () => {
     expect(parseListingParams({}).sort).toBeUndefined()
     expect(listingQueryToParams({ sort: 'featured', search: 'x' }).toString()).toBe('q=x')
     expect(listingQueryToParams({ sort: 'name_asc', page: 3 }).toString()).toBe('rendezes=name_asc&oldal=3')
+    // /termekek with an admin-chosen default: that one stays out, an explicit "Kiemelt" stays in.
+    expect(listingQueryToParams({ sort: 'price_asc', page: 2 }, [], 'price_asc').toString()).toBe('oldal=2')
+    expect(listingQueryToParams({ sort: 'featured' }, [], 'price_asc').toString()).toBe('rendezes=featured')
   })
 
   it('ties on price are broken by name, then id', async () => {

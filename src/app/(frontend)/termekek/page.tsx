@@ -3,6 +3,7 @@ import type React from 'react'
 
 import { CatalogListing } from '@/components/product/CatalogListing'
 import { PAGE_DESCRIPTIONS } from '@/config/seo'
+import { getDefaultProductSort } from '@/dto/settings'
 import { parseListingParams, type SearchParamsRecord } from '@/schemas/listing'
 
 type ProductsPageProps = {
@@ -19,7 +20,7 @@ export async function generateMetadata(props: ProductsPageProps): Promise<Metada
 }
 
 export default async function ProductsPage(props: ProductsPageProps): Promise<React.JSX.Element> {
-  const query = parseListingParams(await props.searchParams)
+  const [query, defaultSort] = await Promise.all([props.searchParams.then(parseListingParams), getDefaultProductSort()])
   return (
     <CatalogListing
       title={query.search ? `Keresés: „${query.search}”` : 'Összes termék'}
@@ -27,6 +28,7 @@ export default async function ProductsPage(props: ProductsPageProps): Promise<Re
       basePath="/termekek"
       breadcrumbs={[{ label: 'Termékek' }]}
       query={query}
+      defaultSort={defaultSort}
     />
   )
 }
